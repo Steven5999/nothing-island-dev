@@ -1,5 +1,8 @@
 package com.user.nothingisland
 
+import androidx.compose.material.icons.rounded.Route
+import androidx.compose.material.icons.rounded.SportsScore
+import androidx.compose.material.icons.rounded.PhoneInTalk
 import android.Manifest
 import android.app.NotificationManager
 import android.content.Context
@@ -185,14 +188,14 @@ fun Screen(title: String, titleSize: TextUnit = 34.sp, content: LazyListScope.()
 fun Integration.icon(): ImageVector = when (this) {
     Integration.MEDIA -> Icons.Rounded.MusicNote
     Integration.GRAVL -> Icons.Rounded.FitnessCenter
-    Integration.NAVIGATION -> Icons.Rounded.Navigation
+    Integration.NAVIGATION -> Icons.Rounded.Route
     Integration.FLASHLIGHT -> Icons.Rounded.FlashlightOn
     Integration.CLOCK -> Icons.Rounded.Timer
     Integration.CHARGING -> Icons.Rounded.Bolt
-    Integration.SPORTS -> Icons.Rounded.SportsSoccer
+    Integration.SPORTS -> Icons.Rounded.SportsScore
     Integration.VOICE -> Icons.Rounded.Mic
     Integration.PROGRESS -> Icons.Rounded.CloudDownload
-    Integration.CALLS -> Icons.Rounded.Call
+    Integration.CALLS -> Icons.Rounded.PhoneInTalk
     Integration.MESSAGES -> Icons.Rounded.Message
     Integration.REMINDERS -> Icons.Rounded.Event
     Integration.DELIVERY -> Icons.Rounded.DeliveryDining
@@ -719,11 +722,21 @@ fun IntegrationsScreen() {
                         }
                     }
                     if (i == Integration.MEDIA) AnimatedVisibility(mediaOpen) {
-                        Column {
-                            PrefSwitch("Couleurs dynamiques", "La carte prend la couleur de la pochette", "dynamic_color", Defaults.DYNAMIC_COLOR)
-                            PrefSwitch("Pochette qui tourne", "Pendant la lecture", "spin_art", true)
-                            StyleSlider("Réduction de la musique en pause", "media_collapse", 30, 5, 120, " s")
-                        }
+                        NCard {
+                    PrefSwitch("Couleurs dynamiques", "La carte musique prend la couleur de la pochette (sinon : noir et rouge Nothing)", "dynamic_color", Defaults.DYNAMIC_COLOR)
+                    DotDivider()
+                    PrefSwitch("Pochette qui tourne", "Fait tourner la pochette pendant la lecture", "spin_art", true)
+                    DotDivider()
+                    PrefSwitch("Lueur animée", "Une lumière tourne autour de la capsule au repos", "glow", false)
+                    ColorRow("Couleur de la lueur", "c_glow", 0xFFD71921.toInt())
+                    DotDivider()
+                    ColorRow("Couleur du visualiseur audio", "c_eq", 0)
+                    Hint("Sans choix, il suit la pochette ou la couleur d'accent. Pour revenir à ce mode, utilise « Réinitialiser l'apparence ».")
+                    DotDivider()
+                    PrefSwitch("Protection anti-marquage", "Atténue peu à peu Island quand il reste affiché (écran OLED)", "burnin", false)
+                    DotDivider()
+                    StyleSlider("Réduction de la musique en pause", "media_collapse", 30, 5, 120, " s")
+                }
                     }
                     if (i == Integration.MESSAGES) MessagingAppsPanel(msgOpen)
                     if (i == Integration.DELIVERY) AmazonPanel(amzOpen)

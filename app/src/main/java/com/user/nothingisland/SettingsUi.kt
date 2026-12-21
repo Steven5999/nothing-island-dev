@@ -616,13 +616,10 @@ fun AppearanceScreen(onBack: () -> Unit) {
             Spacer(Modifier.height(16.dp))
             IslandPreview(mini = true, squircle = shape == 1, scalePct = scale)
             key(tick) {
-                SectionTitle("Mini capsule")
                 PrefSegmented("Forme", listOf("Ronde", "Squircle"), "idle_shape", 0, tick) { shape = it }
                 Spacer(Modifier.height(10.dp))
                 NCard {
                     PrefToggle("Island au repos", "Petite pilule toujours visible autour de la caméra", "idle_pill", true, tick)
-                    DotDivider()
-                    PrefToggle("Texte dans la mini capsule", "Affiche le temps, le pourcentage ou le nom à côté de l'icône", "mini_text", false, tick)
                     DotDivider()
                     PrefToggle("Masquer en paysage", "Cache Island pendant une vidéo en plein écran", "hide_landscape", true, tick)
                     DotDivider()
@@ -650,22 +647,6 @@ fun AppearanceScreen(onBack: () -> Unit) {
                     DotDivider()
                     PrefSwitch("Double appui : capture d'écran", "Double appui sur l'île = capture d'écran (nécessite l'accessibilité)", "dbl_shot", true)
                 }
-                SectionTitle("Style musique et capsule")
-                NCard {
-                    PrefSwitch("Couleurs dynamiques", "La carte musique prend la couleur de la pochette (sinon : noir et rouge Nothing)", "dynamic_color", Defaults.DYNAMIC_COLOR)
-                    DotDivider()
-                    PrefSwitch("Pochette qui tourne", "Fait tourner la pochette pendant la lecture", "spin_art", true)
-                    DotDivider()
-                    PrefSwitch("Lueur animée", "Une lumière tourne autour de la capsule au repos", "glow", false)
-                    ColorRow("Couleur de la lueur", "c_glow", 0xFFD71921.toInt())
-                    DotDivider()
-                    ColorRow("Couleur du visualiseur audio", "c_eq", 0)
-                    Hint("Sans choix, il suit la pochette ou la couleur d'accent. Pour revenir à ce mode, utilise « Réinitialiser l'apparence ».")
-                    DotDivider()
-                    PrefSwitch("Protection anti-marquage", "Atténue peu à peu Island quand il reste affiché (écran OLED)", "burnin", false)
-                    DotDivider()
-                    StyleSlider("Réduction de la musique en pause", "media_collapse", 30, 5, 120, " s")
-                }
             }
             ResetButton("Réinitialiser l'apparence") {
                 resetPrefs(ctx, listOf("idle_shape", "idle_pill", "hide_landscape", "mini_text", "size_pct", "gap_adj", "corner_dp", "outline_w", "c_bg", "c_text", "c_accent", "c_outline", "glow", "c_glow", "c_eq", "dynamic_color", "spin_art", "burnin", "media_collapse")); tick++
@@ -678,36 +659,13 @@ fun AppearanceScreen(onBack: () -> Unit) {
 @Composable
 fun StatusBarCard() {
     val ctx = LocalContext.current
-    var granted by remember { mutableStateOf(StatusBarIcons.canWrite(ctx)) }
-    var on by remember { mutableStateOf(StatusBarIcons.isHidden(ctx)) }
+    // Rétablit les icônes masquées par l'ancienne option
+    LaunchedEffect(Unit) { if (StatusBarIcons.canWrite(ctx) && StatusBarIcons.isHidden(ctx)) StatusBarIcons.set(ctx, false) }
     NCard {
-        if (granted) {
-            Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                TitleDesc(
-                    "Masquer les icônes de la barre d'état",
-                    "Bluetooth, casque, volume, alarme, avion, NFC, rotation, partage de connexion : Island les montre déjà. L'heure, le réseau, le Wi-Fi et la batterie restent.",
-                    Modifier.weight(1f),
-                )
-                NSwitch(on) { on = it; StatusBarIcons.set(ctx, it); Haptics.pulse(ctx, "app") }
-            }
-        } else {
-            Column(Modifier.padding(vertical = 12.dp)) {
-                Text("Masquer les icônes de la barre d'état", color = NWhite, fontSize = 16.sp)
-                Text(
-                    "Android demande une autorisation, à donner une seule fois depuis ton PC (téléphone branché, débogage USB activé) :",
-                    color = NGray, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp),
-                )
-                Text(StatusBarIcons.GRANT_CMD, color = NWhite, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
-                Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedButton(onClick = {
-                        val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
-                        cm?.setPrimaryClip(android.content.ClipData.newPlainText("adb", StatusBarIcons.GRANT_CMD))
-                    }, shape = RoundedCornerShape(50)) { Text("COPIER", color = NWhite) }
-                    OutlinedButton(onClick = {
-                        granted = StatusBarIcons.canWrite(ctx); on = StatusBarIcons.isHidden(ctx)
-                    }, shape = RoundedCornerShape(50)) { Text("C'EST FAIT", color = NWhite) }
-                }
-            }
+        NavRow("Barre d'état du téléphone", "Ouvre les réglages Android", Icons.Rounded.Settings) {
+            // Aucune page officielle : on essaie la page barre d'état, sinon Affichage, sinon les réglages
+            listOf("com.android.settings.STATUS_BAR_SETTINGS", android.provider.Settings.ACTION_DISPLAY_SETTINGS, android.provider.Settings.ACTION_SETTINGS)
+                .firstOrNull { runCatching { ctx.startActivity(android.content.Intent(it)) }.isSuccess }
         }
     }
 }

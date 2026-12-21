@@ -113,7 +113,7 @@ class GlyphView(ctx: Context, var kind: Int) : View(ctx) {
 
         /** Couleur d'une batterie selon son niveau : rouge quand elle est faible, vert quand elle est bien remplie. */
         fun batteryColor(level: Float): Int =
-            ColorUtils.blendARGB(0xFFD71921.toInt(), 0xFF30D158.toInt(), ((level - 0.15f) / 0.45f).coerceIn(0f, 1f))
+            if (level < 0.2f) 0xFFD71921.toInt() else if (level < 0.6f) 0xFFFF9F0A.toInt() else 0xFF30D158.toInt()
 
         /** Icône de la capsule pour chaque événement. */
         fun forEvent(e: IslandEvent): Int = when (e) {
@@ -135,6 +135,8 @@ class GlyphView(ctx: Context, var kind: Int) : View(ctx) {
         }
     }
     var tint = Color.WHITE
+    private var reduced = false
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); reduced = Prefs.bool(context, "reduce_anim", false) }
     /** Cadenas : 0 = fermé, 1 = ouvert. */
     var open = 0f
     /** Batterie : niveau affiché (0..1), la couleur du remplissage suit le niveau. -1 = pastille fixe. */
@@ -180,10 +182,18 @@ class GlyphView(ctx: Context, var kind: Int) : View(ctx) {
         paint.color = tint; strokeP.color = tint; path.reset()
         val r = w * 0.03f
         // Icônes d'activité animées en boucle (t va de 0 à 1)
-        val move = !Prefs.bool(context, "reduce_anim", false)
+        val move = !reduced
+        val dir = if (tint == Color.WHITE) 1f else -1f // désactivé : animation inversée
         val t = if (move) (android.os.SystemClock.uptimeMillis() % 1400L) / 1400f else 0f
         val wave = kotlin.math.sin(t * 2f * Math.PI.toFloat())
-        if (move && isShown && (kind == NAV || kind == HOURGLASS || kind in TORCH..CLOCK)) postInvalidateDelayed(32L)
+        if (move && isShown && (kind == NAV || kind == PHONE || kind == HOURGLASS || kind == HOTSPOT || kind == ROTATE || kind == BELL || kind == VIBRATE || kind in TORCH..CLOCK)) postInvalidateOnAnimation()
+        c.save()
+        when (kind) {
+            ROTATE -> c.rotate(dir * t * 360f, w / 2f, h / 2f)
+            BELL -> c.rotate(16f * wave, w / 2f, h * .16f)
+            PHONE -> c.rotate(9f * wave, w / 2f, h / 2f)
+            VIBRATE -> c.translate(w * .06f * kotlin.math.sin(t * 16f * Math.PI.toFloat()), 0f)
+        }
         when (kind) {
             PLAY -> { path.moveTo(w * .37f, h * .27f); path.lineTo(w * .37f, h * .73f); path.lineTo(w * .75f, h * .5f); path.close(); c.drawPath(path, paint) }
             PAUSE -> {
@@ -285,10 +295,12 @@ class GlyphView(ctx: Context, var kind: Int) : View(ctx) {
                 strokeP.strokeWidth = w * .08f
                 c.drawCircle(w * .5f, h * .5f, w * .08f, paint)
                 for (k in 1..2) {
+                    strokeP.alpha = (150 + 105 * kotlin.math.sin((dir * t - k * .25f) * 2f * Math.PI.toFloat())).toInt()
                     val rr = w * (.12f + .13f * k)
                     rect.set(w * .5f - rr, h * .5f - rr, w * .5f + rr, h * .5f + rr)
                     c.drawArc(rect, 135f, 90f, false, strokeP); c.drawArc(rect, -45f, 90f, false, strokeP)
                 }
+                strokeP.alpha = 255
             }
             SHIELD -> {
                 strokeP.strokeWidth = w * .09f; strokeP.strokeJoin = Paint.Join.ROUND
@@ -365,10 +377,25 @@ class GlyphView(ctx: Context, var kind: Int) : View(ctx) {
             }
             SPORT -> {
                 c.save(); c.rotate(t * 360f, w / 2f, h / 2f)
-                strokeP.strokeWidth = w * .08f
-                c.drawCircle(w / 2f, h / 2f, w * .36f, strokeP)
-                c.drawCircle(w / 2f, h / 2f, w * .11f, paint)
-                for (k in 0 until 5) { c.drawLine(w / 2f, h * .39f, w / 2f, h * .15f, strokeP); c.rotate(72f, w / 2f, h / 2f) }
+                c.drawCircle(w / 2f, h / 2f, w * .44f, paint)
+                paint.color = Color.BLACK
+                fun penta(cx: Float, cy: Float, rad: Float, rot: Float) {
+                    path.reset()
+                    for (k in 0 until 5) {
+                        val a = Math.toRadians((rot + k * 72).toDouble())
+                        val x = cx + rad * kotlin.math.cos(a).toFloat(); val y = cy + rad * kotlin.math.sin(a).toFloat()
+                        if (k == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                    }
+                    path.close(); c.drawPath(path, paint)
+                }
+                penta(w / 2f, h / 2f, w * .16f, -90f)
+                strokeP.color = Color.BLACK; strokeP.strokeWidth = w * .045f
+                for (k in 0 until 5) {
+                    c.drawLine(w / 2f, h * .36f, w / 2f, h * .18f, strokeP)
+                    penta(w / 2f, h * .12f, w * .10f, 90f)
+                    c.rotate(72f, w / 2f, h / 2f)
+                }
+                strokeP.color = tint; paint.color = tint
                 c.restore()
             }
             DOWNLOAD -> {
@@ -386,16 +413,21 @@ class GlyphView(ctx: Context, var kind: Int) : View(ctx) {
                 c.save(); c.rotate(t * 360f, w / 2f, h / 2f); c.drawLine(w / 2f, h / 2f, w / 2f, h * .22f, strokeP); c.restore()
             }
             NAV -> {
-                c.translate(0f, h * .07f * wave)
-                // Flèche de guidage (pointe vers le haut, creusée à la base)
-                path.moveTo(w * .50f, h * .14f); path.lineTo(w * .78f, h * .82f); path.lineTo(w * .50f, h * .64f)
-                path.lineTo(w * .22f, h * .82f); path.close()
-                c.drawPath(path, paint)
+                // Trajet : départ, itinéraire et arrivée ; un point rouge parcourt le chemin
+                strokeP.strokeWidth = w * .09f
+                path.moveTo(w * .24f, h * .80f); path.cubicTo(w * .95f, h * .80f, w * .05f, h * .22f, w * .74f, h * .22f)
+                c.drawPath(path, strokeP)
+                c.drawCircle(w * .22f, h * .80f, w * .11f, paint); c.drawCircle(w * .76f, h * .22f, w * .13f, paint)
+                val pm = android.graphics.PathMeasure(path, false); val pos = FloatArray(2)
+                pm.getPosTan(pm.length * t, pos, null)
+                paint.color = 0xFFD71921.toInt(); c.drawCircle(pos[0], pos[1], w * .11f, paint); paint.color = tint
             }
             PHONE -> {
-                strokeP.strokeWidth = w * .22f
-                path.moveTo(w * .30f, h * .28f); path.quadTo(w * .30f, h * .70f, w * .72f, h * .70f)
-                c.drawPath(path, strokeP)
+                path.moveTo(w * .26f, h * .14f); path.lineTo(w * .40f, h * .14f); path.lineTo(w * .46f, h * .34f); path.lineTo(w * .36f, h * .43f)
+                path.quadTo(w * .43f, h * .58f, w * .58f, h * .65f); path.lineTo(w * .67f, h * .55f); path.lineTo(w * .86f, h * .61f)
+                path.lineTo(w * .86f, h * .76f); path.quadTo(w * .84f, h * .87f, w * .72f, h * .86f)
+                path.cubicTo(w * .40f, h * .83f, w * .17f, h * .58f, w * .15f, h * .27f); path.quadTo(w * .15f, h * .15f, w * .26f, h * .14f); path.close()
+                c.drawPath(path, paint)
             }
             else -> {
                 path.moveTo(w * .70f, h * .30f); path.lineTo(w * .70f, h * .70f); path.lineTo(w * .40f, h * .5f); path.close()
@@ -403,6 +435,7 @@ class GlyphView(ctx: Context, var kind: Int) : View(ctx) {
                 c.drawRoundRect(w * .29f, h * .30f, w * .36f, h * .70f, r, r, paint)
             }
         }
+        c.restore()
     }
 }
 
@@ -1585,7 +1618,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
                     capIcon.kind = GlyphView.BATTERY; capIcon.animateLevel(0f, cd.fill, !reduceAnim())
                 }
                 titleTv.visibility = View.GONE
-                setSub(if (Prefs.bool(ctx, "mini_text", false)) cd.compact ?: cd.big else null)
+                setSub(null)
             }
         } else if (item != null) {
             type(titleTv, item.title)

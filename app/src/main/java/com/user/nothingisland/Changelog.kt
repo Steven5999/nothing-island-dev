@@ -66,6 +66,10 @@ private class News(val title: String, val desc: String, val visual: (@Composable
 
 private val NEWS: List<News> = listOf(
     News(
+        "Nouveau logo et icônes",
+        "Nouveau logo. Icônes trajet, sport et appel refaites. Point d'accès, rotation et profil sonore animés. Charge : rouge, orange puis vert. Les réglages musique et capsule sont dans Applications > lecteur multimédia. La barre d'état ouvre les réglages du téléphone.",
+    ),
+    News(
         "Icônes animées et nouveaux styles",
         "Lampe torche, sport, téléchargement, minuteur et navigation ont leur icône animée. La batterie faible s'anime toujours. Deux styles d'expansion en plus (Élastique, Doux). Roue de réglages sur le lecteur multimédia. Icônes Snapchat et TikTok redessinées. La mini capsule n'affiche plus de texte (réactivable dans Apparence).",
     ),
