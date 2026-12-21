@@ -81,9 +81,20 @@ class GlowView(ctx: Context) : View(ctx) {
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { shader = null }
 
+    var solid = false
+
     override fun onDraw(c: Canvas) {
         val w = width.toFloat(); val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
+        if (solid) {
+            val dp = resources.displayMetrics.density
+            paint.shader = null; paint.strokeWidth = dp * 4f; paint.color = color
+            paint.alpha = (190 + 65 * Math.sin(Math.toRadians(angle * 3.0))).toInt()
+            rect.set(dp * 2f, dp * 2f, w - dp * 2f, h - dp * 2f)
+            c.drawRoundRect(rect, radius, radius, paint)
+            paint.alpha = 255
+            return
+        }
         val sh = shader ?: SweepGradient(w / 2f, h / 2f, intArrayOf(0x00000000, color, 0x00000000), floatArrayOf(0f, 0.12f, 0.3f)).also { shader = it }
         m.setRotate(angle, w / 2f, h / 2f); sh.setLocalMatrix(m)
         val sp = resources.displayMetrics.density * 2.5f
@@ -142,6 +153,7 @@ class GlyphView(ctx: Context, var kind: Int) : View(ctx) {
     var open = 0f
     /** Batterie : niveau affiché (0..1), la couleur du remplissage suit le niveau. -1 = pastille fixe. */
     var level = -1f
+    var alarm = false
     private var fxAnim: ValueAnimator? = null
 
     /** Le cadenas s'ouvre : l'anse se soulève et pivote. */
@@ -235,8 +247,8 @@ class GlyphView(ctx: Context, var kind: Int) : View(ctx) {
                 if (level < 0f) c.drawRoundRect(w * .22f, h * .38f, w * .40f, h * .62f, r, r, paint)
                 else {
                     val lv = level.coerceIn(0f, 1f)
-                    paint.color = if (tint == Color.WHITE) Color.WHITE else batteryColor(lv)
-                    c.drawRoundRect(w * .22f, h * .38f, w * (.22f + .48f * lv).coerceAtLeast(.28f), h * .62f, r, r, paint)
+                    paint.color = if (alarm) 0xFFD71921.toInt() else if (tint == Color.WHITE) Color.WHITE else batteryColor(lv)
+                    c.drawRoundRect(w * .22f, h * .38f, w * (.22f + .48f * lv).coerceAtLeast(if (alarm) .40f else .28f), h * .62f, r, r, paint)
                     paint.color = tint
                 }
             }
@@ -914,9 +926,9 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
     fun flashGlow() {
         h.postDelayed({
             flashing = true
-            glow.color = 0xFFD71921.toInt(); glow.rebuild()
+            glow.color = 0xFFD71921.toInt(); glow.solid = true; glow.rebuild()
             render()
-            h.postDelayed({ flashing = false; applyStyle() }, 3000)
+            h.postDelayed({ flashing = false; glow.solid = false; applyStyle(); render() }, 3000)
         }, 400)
     }
 
@@ -1341,6 +1353,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
     }
 
     fun attach() {
+        if (IslandService.startGlow) { IslandService.startGlow = false; flashGlow() }
         powerSave = power.isPowerSaveMode
         Loop.saving = powerSave
         Loop.paused = !power.isInteractive
@@ -1729,7 +1742,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
             type(titleTv, ""); titleTv.visibility = View.GONE
             dot.visibility = View.GONE
             capIcon.image = null; capIcon.kind = GlyphView.forEvent(ev.type)
-            capIcon.tint = Color.WHITE; capIcon.reversed = off
+            capIcon.alarm = false; capIcon.tint = Color.WHITE; capIcon.reversed = off
             capIcon.visibility = View.VISIBLE; capIcon.invalidate()
             val d = ev.detail
             when (ev.type) {
@@ -1739,6 +1752,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
                 // Batterie faible : le remplissage descend et passe du vert au rouge
                 IslandEvent.LOW_BATTERY -> (d?.filter { it.isDigit() }?.toIntOrNull() ?: 15).let { pct ->
                     val to = (pct / 100f).coerceIn(0.02f, 1f)
+                    capIcon.alarm = true
                     capIcon.animateLevel((to + 0.45f).coerceAtMost(1f), to, !reduceAnim())
                 }
                 else -> {}
@@ -1817,6 +1831,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
                 liquid.fillTo(cd.fill, !reduceAnim())
             } else {
                 val own = activityIcon(item?.integration, -1)
+                capIcon.alarm = false
                 capIcon.reversed = false
                 capIcon.kind = if (own >= 0) own else cd.icon; capIcon.image = if (own >= 0 && own != GlyphView.NAV) null else item?.art; capIcon.tint = accent; capIcon.visibility = View.VISIBLE; capIcon.invalidate()
                 if (item?.integration == Integration.CHARGING && cd.fill >= 0f) {
