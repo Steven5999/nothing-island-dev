@@ -1359,6 +1359,11 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
                     suppressedKey = null; expanded = false; h.removeCallbacks(collapse)
                     ttl = if (ttl > 0) minOf(ttl, testTtlMs) else testTtlMs
                 }
+                // Nouvelle notification (message, appel, rappel, code) : elle passe devant l'événement affiché au lieu d'attendre sa fin
+                if (it.urgent && !s.force && testKeys.isEmpty()) {
+                    if (current != null) { h.removeCallbacks(endEvent); queue.clear(); current = null }
+                    pinned = it.integration
+                }
                 val prev = live[it.integration]
                 live[it.integration] = it
                 // Mise à jour identique à ce qui est déjà affiché (la navigation en envoie en continu) : rien à redessiner

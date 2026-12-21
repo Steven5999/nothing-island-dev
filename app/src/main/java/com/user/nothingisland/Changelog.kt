@@ -66,6 +66,10 @@ private class News(val title: String, val desc: String, val visual: (@Composable
 
 private val NEWS: List<News> = listOf(
     News(
+        "Notifications instantanées et codes de connexion",
+        "Une nouvelle notification (message, appel, rappel) s'affiche tout de suite, sans attendre la fin de l'événement en cours. Quand un code de connexion arrive par SMS ou une autre appli, une carte s'ouvre avec le code en grand et un bouton COPIER.",
+    ),
+    News(
         "Correctif Gemini",
         "Une notification Gemini n'affiche plus l'icône de sport dans l'île.",
     ),
