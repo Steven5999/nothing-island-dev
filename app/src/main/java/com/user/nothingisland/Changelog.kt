@@ -66,6 +66,10 @@ private class News(val title: String, val desc: String, val visual: (@Composable
 
 private val NEWS: List<News> = listOf(
     News(
+        "Cadenas, batterie et Amazon",
+        "Le cadenas s'ouvre quand l'appareil est déverrouillé. La batterie passe du vert au rouge quand elle est faible, et du rouge au vert en charge selon le niveau. Amazon : dans Applications > Trajets et livraisons (icône réglages), lie l'appli, choisis à combien d'arrêts être prévenu et teste. Le visualiseur audio a maintenant sa couleur, à côté de « Lueur animée » (sans choix, il suit la pochette ou l'accent).",
+    ),
+    News(
         "Fréquence d'images et icônes Nothing",
         "Nouveau réglage « Fréquence d'images » pour l'appli et l'île. Les applications de messagerie se règlent maintenant depuis l'icône réglages de « Messages », et leurs icônes sont redessinées en matrice de points, aussi dans l'île à l'arrivée d'un message.",
     ),

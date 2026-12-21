@@ -655,13 +655,16 @@ fun AppearanceScreen(onBack: () -> Unit) {
                     PrefSwitch("Lueur animée", "Une lumière tourne autour de la capsule au repos", "glow", false)
                     ColorRow("Couleur de la lueur", "c_glow", 0xFFD71921.toInt())
                     DotDivider()
+                    ColorRow("Couleur du visualiseur audio", "c_eq", 0)
+                    Hint("Sans choix, il suit la pochette ou la couleur d'accent. Pour revenir à ce mode, utilise « Réinitialiser l'apparence ».")
+                    DotDivider()
                     PrefSwitch("Protection anti-marquage", "Atténue peu à peu Island quand il reste affiché (écran OLED)", "burnin", false)
                     DotDivider()
                     StyleSlider("Réduction de la musique en pause", "media_collapse", 30, 5, 120, " s")
                 }
             }
             ResetButton("Réinitialiser l'apparence") {
-                resetPrefs(ctx, listOf("idle_shape", "idle_pill", "hide_landscape", "size_pct", "gap_adj", "corner_dp", "outline_w", "c_bg", "c_text", "c_accent", "c_outline", "glow", "c_glow", "dynamic_color", "spin_art", "burnin", "media_collapse")); tick++
+                resetPrefs(ctx, listOf("idle_shape", "idle_pill", "hide_landscape", "size_pct", "gap_adj", "corner_dp", "outline_w", "c_bg", "c_text", "c_accent", "c_outline", "glow", "c_glow", "c_eq", "dynamic_color", "spin_art", "burnin", "media_collapse")); tick++
             }
         }
     }
