@@ -640,6 +640,39 @@ class NSliderView(ctx: Context) : View(ctx) {
 }
 
 /** Viseur de centrage : disque gris cerclé + rond rouge. Le rouge doit disparaître derrière le trou de la caméra. */
+/** Arc qui tourne autour de la caméra quand la carte est ouverte. */
+class CamRingView(ctx: Context) : View(ctx) {
+    var color = 0xFFD71921.toInt()
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
+    private var angle = 0f
+    private var anim: ValueAnimator? = null
+
+    fun spin(on: Boolean) {
+        if (!on) { anim?.cancel(); anim = null; visibility = GONE; return }
+        visibility = VISIBLE
+        if (anim != null) return
+        anim = ValueAnimator.ofFloat(0f, 360f).apply {
+            duration = 1500; repeatCount = ValueAnimator.INFINITE; interpolator = LinearInterpolator()
+            addUpdateListener { angle = it.animatedValue as Float; invalidate() }
+            start()
+        }
+    }
+
+    override fun onDetachedFromWindow() { anim?.cancel(); anim = null; super.onDetachedFromWindow() }
+
+    override fun onDraw(c: Canvas) {
+        val d = resources.displayMetrics.density
+        val sw = d * 1.8f
+        val r = minOf(width, height) / 2f - sw
+        val cx = width / 2f; val cy = height / 2f
+        p.strokeWidth = sw
+        p.shader = SweepGradient(cx, cy, intArrayOf(0x00000000, color, 0x00000000), floatArrayOf(0f, 0.28f, 0.3f))
+        c.save(); c.rotate(angle, cx, cy)
+        c.drawArc(RectF(cx - r, cy - r, cx + r, cy + r), 0f, 360f, false, p)
+        c.restore()
+    }
+}
+
 class ReticleView(ctx: Context) : View(ctx) {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     override fun onDraw(c: Canvas) {
@@ -881,6 +914,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         background = bg; clipToOutline = true; outlineProvider = ViewOutlineProvider.BACKGROUND
     }
     private val ring = ReticleView(ctx)
+    private val camRing = CamRingView(ctx).apply { visibility = View.GONE }
     @Volatile private var guideOn = false
 
     /** Affiche le viseur de centrage (uniquement pendant l'écran « Taille et position »). */
@@ -969,7 +1003,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
     }
     private val cStats = TextView(ctx).apply { typeface = font; textSize = 11f; setTextColor(0xB0FFFFFF.toInt()); gravity = Gravity.END; setLineSpacing(0f, 1.1f) }
     private val cBody = TextView(ctx).apply {
-        typeface = font; textSize = 12f; setTextColor(0xB0FFFFFF.toInt()); maxLines = 2
+        typeface = font; textSize = 12f; setTextColor(0xB0FFFFFF.toInt()); maxLines = 4
         ellipsize = TextUtils.TruncateAt.END; visibility = View.GONE
     }
     private val cIcon = GlyphView(ctx, GlyphView.HOURGLASS)
@@ -1077,6 +1111,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         pill.addView(content, FrameLayout.LayoutParams(mp, wc, Gravity.TOP))
         pill.addView(glow, FrameLayout.LayoutParams(mp, mp))
         pill.addView(ring, FrameLayout.LayoutParams(dp(26), dp(26), Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+        pill.addView(camRing, FrameLayout.LayoutParams(dp(30), dp(30), Gravity.TOP or Gravity.CENTER_HORIZONTAL))
         root.addView(pill, FrameLayout.LayoutParams(gapW + dp(40), topH))
         bg.cornerRadius = topH / 2f
         applyStyle()
@@ -1210,6 +1245,11 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         }
         ring.visibility = if (guideOn && !inCard) View.VISIBLE else View.GONE
         ring.requestLayout()
+        (camRing.layoutParams as FrameLayout.LayoutParams).let {
+            it.width = camD + dp(6); it.height = camD + dp(6); it.topMargin = ((topH - it.height) / 2).coerceAtLeast(0)
+        }
+        camRing.color = Prefs.int(ctx, "c_accent", 0xFFD71921.toInt())
+        camRing.requestLayout()
         topRow.requestLayout()
         if (attached) { applyOffsets(); runCatching { wm.updateViewLayout(root, params) }; render() }
         updateLimits()
@@ -1594,7 +1634,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
             type(titleTv, ""); titleTv.visibility = View.GONE
             dot.visibility = View.GONE
             capIcon.image = null; capIcon.kind = GlyphView.forEvent(ev.type)
-            capIcon.tint = if (off) 0xFFB0B0B0.toInt() else if (ev.type == IslandEvent.LOW_BATTERY) accent else Color.WHITE
+            capIcon.tint = if (off) 0xFFB0B0B0.toInt() else accent
             capIcon.visibility = View.VISIBLE; capIcon.invalidate()
             val d = ev.detail
             when (ev.type) {
@@ -1663,6 +1703,10 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
                 cLabel.visibility = if (cd.label.isNullOrBlank()) View.GONE else View.VISIBLE
                 cSub.text = cd.sub ?: ""
                 cSub.visibility = if (cd.sub.isNullOrBlank()) View.GONE else View.VISIBLE
+                // Texte adaptatif : plus le message est long, plus la police se resserre et plus il a de lignes
+                val bl = cd.body?.length ?: 0
+                cBody.textSize = when { bl <= 60 -> 12f; bl <= 120 -> 11f; bl <= 200 -> 10f; else -> 9f }
+                cBody.maxLines = if (bl <= 60) 3 else 5
                 cBody.text = cd.body ?: ""
                 cBody.visibility = if (cd.body.isNullOrBlank()) View.GONE else View.VISIBLE
                 cStats.text = cd.stats.joinToString("\n")
@@ -1724,6 +1768,8 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         cardPanel.visibility = if (showCard) View.VISIBLE else View.GONE
         if (showMedia && !mediaWasShown) staggerIn(listOf(mediaHeadRow, mediaHead, timesRow, ctrlRow))
         if (showCard && !cardWasShown) staggerIn(listOf(cHead, cRow, cBody, cSlider, cButtons))
+        // Carte ouverte : un arc tourne autour de la caméra
+        camRing.spin((showCard || showMedia) && expanded && Prefs.bool(ctx, "cam_ring", true) && !reduceAnim())
         if (!showCard) { bigTarget = ""; countAnim?.cancel(); countAnim = null }
         breathe(ev == null && item != null && dot.visibility == View.VISIBLE)
         below.visibility = if (showBar || showActions || showMedia || showCard) View.VISIBLE else View.GONE
@@ -1776,7 +1822,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         val fromY = params.y
         inCard = true
         topRow.visibility = View.GONE
-        ring.visibility = View.GONE
+        ring.visibility = View.GONE; camRing.spin(false)
         glow.setRunning(false)
         animator?.cancel()
         cancelRootAnim()
@@ -2043,7 +2089,11 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
     private fun setBig(text: String, animate: Boolean) {
         if (text == bigTarget) return
         bigTarget = text
-        cBig.textSize = when { text.length <= 6 -> 34f; text.length <= 9 -> 28f; text.length <= 12 -> 22f; else -> 17f }
+        cBig.textSize = when { text.length <= 6 -> 34f; text.length <= 9 -> 28f; text.length <= 12 -> 22f; text.length <= 18 -> 17f; else -> 14f }
+        val longText = text.length > 14
+        cBig.setHorizontallyScrolling(!longText)
+        cBig.maxLines = if (longText) 2 else 1
+        cBig.ellipsize = if (longText) TextUtils.TruncateAt.END else TextUtils.TruncateAt.MARQUEE
         countAnim?.cancel(); countAnim = null
         Scramble.reset(cBig)
         val m = Regex("^(\\d{1,3})(\\s?%.*)$").find(text)

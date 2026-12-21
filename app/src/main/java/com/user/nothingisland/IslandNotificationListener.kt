@@ -207,7 +207,8 @@ class IslandNotificationListener : NotificationListenerService() {
         } else emptyList()
         val incoming = ex.getInt(Notification.EXTRA_CALL_TYPE) == Notification.CallStyle.CALL_TYPE_INCOMING || n.fullScreenIntent != null
         val sub = if (i == Integration.CALLS) (if (incoming) "APPEL ENTRANT" else "EN APPEL") else text
-        val code = if (i == Integration.MESSAGES) extractCode(sbn) else null
+        val code = if (i == Integration.MESSAGES && Prefs.bool(this, "code_on", true)) extractCode(sbn) else null
+        if (code != null && Prefs.bool(this, "code_copy", false)) copyCode(code)
         val card = when (i) {
             // L'appel est une carte : libellé rouge, nom en grand, boutons en bas. Elle reste en Dynamic Island (qui sonne) et s'ouvre au clic.
             Integration.CALLS ->
@@ -215,12 +216,12 @@ class IslandNotificationListener : NotificationListenerService() {
                     buttons = acts, stayOpen = true, ring = incoming)
             // Code de connexion : la carte s'ouvre toute seule avec le code en grand et un bouton Copier
             Integration.MESSAGES -> if (code != null)
-                CardData(code, "CODE · $app", title, GlyphView.DOT, compact = code, autoOpen = true, stayOpen = true,
+                CardData(code, "CODE · $app", title, GlyphView.DOT, compact = code, autoOpen = Prefs.bool(this, "code_open", true), stayOpen = true,
                     buttons = listOf(
                         LiveAction("OUVRIR") { runCatching { n.contentIntent?.send() } },
                         LiveAction("COPIER") { copyCode(code); IslandBus.emit(Signal.Clear(Integration.MESSAGES)) },
                     ))
-            else CardData(title, "MESSAGE", app, GlyphView.DOT, compact = title.take(12), body = text)
+            else CardData(title, "MESSAGE", app, GlyphView.DOT, compact = title.take(12), body = ex.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString() ?: text)
             Integration.REMINDERS ->
                 CardData(title, "RAPPEL", app, GlyphView.HOURGLASS, compact = title.take(12), body = text)
             Integration.DELIVERY ->

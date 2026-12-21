@@ -66,6 +66,10 @@ private class News(val title: String, val desc: String, val visual: (@Composable
 
 private val NEWS: List<News> = listOf(
     News(
+        "Cercle caméra, codes réglables et icônes rouges",
+        "Un arc tourne autour de la caméra quand une carte est ouverte (désactivable dans Animations). Codes de connexion : afficher, copier tout seul et ouvrir la carte se règlent dans la roue de Messages. Les icônes d'événement sont rouges comme celles des appels et des messages. Les textes longs de notification se resserrent et passent sur plusieurs lignes. Les boutons gris, dont ▶, s'animent à l'appui.",
+    ),
+    News(
         "Raccourcis, sons et Gmail",
         "Un appui long sur Island ouvre un menu de raccourcis, à personnaliser dans Appui long. L'appli a désormais des petits sons et des boutons animés (réglage dans Sons et vibrations). Les e-mails Gmail apparaissent dans Island.",
     ),
