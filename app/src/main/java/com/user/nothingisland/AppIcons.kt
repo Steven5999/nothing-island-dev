@@ -37,7 +37,7 @@ object AppIcons {
     private const val GLYPH = 0.6f
     private val cache = HashMap<String, Bitmap>()
 
-    private fun notifFile(c: Context, pkg: String) = File(c.filesDir, "notif_$pkg.png")
+    private fun notifFile(c: Context, pkg: String) = File(c.filesDir, "logo_$pkg.png")
 
     /**
      * Garde l'icône de notification de l'appli : c'est son logo en silhouette, dessiné par son éditeur,
@@ -47,6 +47,8 @@ object AppIcons {
     fun learn(c: Context, pkg: String, n: Notification) {
         // Les variantes (ex. Threads) ont leur propre logo : on ne retient que celui de l'appli principale
         if (pkg != CompatApps.main(pkg) || notifFile(c, pkg).exists()) return
+        // Les notifications permanentes (connexion, envoi…) ont souvent une autre icône que le logo
+        if (n.flags and Notification.FLAG_ONGOING_EVENT != 0 || n.category != Notification.CATEGORY_MESSAGE) return
         runCatching {
             val d = n.smallIcon?.loadDrawable(c) ?: return
             val bmp = Bitmap.createBitmap(192, 192, Bitmap.Config.ARGB_8888)
@@ -57,10 +59,37 @@ object AppIcons {
         }
     }
 
+    /** Nom de l'icône de notification dans les ressources de l'appli, quand il est connu. */
+    private val resourceNames = mapOf(
+        "org.telegram.messenger" to "notification",
+        "org.thoughtcrime.securesms" to "ic_notification",
+    )
+
+    /** Lit ce logo directement dans l'appli installée, sans attendre qu'elle envoie une notification. */
+    private fun fromResources(c: Context, pkg: String): Pair<Bitmap, Rect>? {
+        val main = CompatApps.main(pkg)
+        val name = resourceNames[main] ?: return null
+        return runCatching {
+            val res = c.packageManager.getResourcesForApplication(main)
+            val id = res.getIdentifier(name, "drawable", main)
+            if (id == 0) return null
+            val d = res.getDrawable(id, null)
+            val bmp = Bitmap.createBitmap(192, 192, Bitmap.Config.ARGB_8888)
+            d.setBounds(0, 0, 192, 192)
+            d.draw(Canvas(bmp))
+            silhouette(bmp)
+        }.getOrNull()
+    }
+
     private fun fromNotification(c: Context, pkg: String): Pair<Bitmap, Rect>? {
         val file = notifFile(c, CompatApps.main(pkg))
         if (!file.exists()) return null
         val bmp = BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inMutable = true }) ?: return null
+        return silhouette(bmp)
+    }
+
+    /** Peint une silhouette en rouge et la recadre. */
+    private fun silhouette(bmp: Bitmap): Pair<Bitmap, Rect>? {
         Canvas(bmp).drawColor(RED, PorterDuff.Mode.SRC_IN)
         val (_, box) = trim(bmp) ?: return null
         // Un carré plein n'est pas une silhouette : on passe à la méthode suivante
@@ -80,7 +109,7 @@ object AppIcons {
         val cv = Canvas(bmp)
         val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { color = TILE }
         if (tile) cv.drawRoundRect(0f, 0f, px.toFloat(), px.toFloat(), px * 0.3f, px * 0.3f, p)
-        val glyph = fromNotification(c, pkg) ?: icon?.let { monochrome(it, px) ?: whiteParts(it, px) }
+        val glyph = fromResources(c, pkg) ?: fromNotification(c, pkg) ?: icon?.let { monochrome(it, px) ?: whiteParts(it, px) }
         if (glyph == null) {
             letter(cv, pkg, px)
             // Pas mise en cache si l'appli est absente : elle peut être installée plus tard

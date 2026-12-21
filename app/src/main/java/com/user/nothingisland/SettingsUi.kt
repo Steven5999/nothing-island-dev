@@ -75,11 +75,15 @@ fun SubScreen(
 }
 
 @Composable
-fun FloatingAction(text: String, icon: ImageVector, onClick: () -> Unit) = PressSource { src -> Button(
-    onClick = onClick, shape = RoundedCornerShape(50),
+fun FloatingAction(text: String, icon: ImageVector, onClick: () -> Unit) = PressSource { src ->
+    val ctx = LocalContext.current
+    var taps by remember { mutableIntStateOf(0) }
+    Button(
+    onClick = { Sfx.play(ctx, R.raw.sfx_menu); taps++; onClick() }, shape = RoundedCornerShape(50),
     colors = ButtonDefaults.buttonColors(containerColor = NWhite, contentColor = Color.Black),
     contentPadding = PaddingValues(horizontal = 28.dp, vertical = 16.dp), interactionSource = src, modifier = Modifier.pressScale(src)) {
-    Icon(icon, null, modifier = Modifier.size(22.dp))
+    if (icon == Icons.Rounded.PlayArrow) PlayIcon(taps, Color.Black, 22.dp)
+    else Icon(icon, null, modifier = Modifier.size(22.dp))
     Spacer(Modifier.width(10.dp))
     Text(text.uppercase(), fontFamily = dotFont(), fontSize = 14.sp)
 } }
@@ -103,8 +107,11 @@ fun Hint(text: String) = Text(
 )
 
 @Composable
-fun ResetButton(label: String = "Réinitialiser", onClick: () -> Unit) = TextButton(onClick = onClick) {
-    Text(label.uppercase(), fontFamily = dotFont(), color = NGray, fontSize = 12.sp)
+fun ResetButton(label: String = "Réinitialiser", onClick: () -> Unit) {
+    val ctx = LocalContext.current
+    TextButton(onClick = { Sfx.play(ctx); onClick() }) {
+        Text(label.uppercase(), fontFamily = dotFont(), color = NGray, fontSize = 12.sp)
+    }
 }
 
 /** Curseur avec boutons − / + , valeur affichée et action de remise à zéro (ex. « Centrer »). */
@@ -124,7 +131,7 @@ fun NumberSlider(
             if (resetLabel != null && onReset != null) {
                 Text(
                     resetLabel.uppercase(), fontFamily = dotFont(), color = NRed, fontSize = 12.sp,
-                    modifier = Modifier.clickable { Haptics.pulse(ctx, "app"); onReset() }.padding(8.dp),
+                    modifier = Modifier.clickable { Haptics.pulse(ctx, "app"); Sfx.play(ctx); onReset() }.padding(8.dp),
                 )
             }
         }
@@ -240,6 +247,7 @@ fun IslandPreview(
 fun AnimPreview(
     mini: Boolean, squircle: Boolean, style: Int, bounce: Int, ms: Int, fx: Int, reduce: Boolean, press: Boolean, trigger: Int,
 ) {
+    val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val d = if (reduce) ms * 0.6f else ms.toFloat()
     val kind = if (reduce) ExpandStyle.FRUIT else style
@@ -325,6 +333,7 @@ fun AnimPreview(
                 .clip(shape).background(Color.Black)
                 .then(if (flash.value > 0.02f) Modifier.border(flashW, NRed.copy(alpha = flash.value), shape) else Modifier)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                    Sfx.play(ctx)
                     scope.launch {
                         if (press && !reduce) {
                             pressS.snapTo(1f); pressS.animateTo(0.95f, tween(70))
