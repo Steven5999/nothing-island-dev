@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Nothing Island</string>
+    <string name="a11y_desc">Permet à Nothing Island de s\'afficher au-dessus de la barre d\'état. Aucune donnée n\'est lue.</string>
+</resources>
