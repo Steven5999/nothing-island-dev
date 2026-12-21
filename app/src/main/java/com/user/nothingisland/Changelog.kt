@@ -66,6 +66,10 @@ private class News(val title: String, val desc: String, val visual: (@Composable
 
 private val NEWS: List<News> = listOf(
     News(
+        "Alerte de charge",
+        "Island s'anime et vibre quand la batterie atteint 80 % ou 100 % pendant la charge. Choisis le niveau (ou désactive) dans Applications > Charge, via la roue de réglages.",
+    ),
+    News(
         "Nouvelles animations et alerte de mise à jour",
         "Rappels, sport et livraisons ont leur icône animée dans l'île. Les 4 styles d'expansion sont bien différents. Luminosité auto animée. Vibration à la capture d'écran. Pop-up et notification quand une version sort. Lueur et anti-marquage sont dans Apparence.",
     ),

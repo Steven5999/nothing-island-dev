@@ -29,6 +29,15 @@ object Haptics {
         }
     }
 
+    /** Alerte de charge : double pulsation, jouée si les vibrations d'événements ne sont pas coupées (intensité 0 = aucune). */
+    fun chargeAlert(c: Context) {
+        if (Prefs.int(c, "haptic_level", 1) <= 0) return
+        runCatching {
+            val v = vib ?: c.applicationContext.getSystemService(VibratorManager::class.java).defaultVibrator.also { vib = it }
+            v.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 40, 90, 40), intArrayOf(0, 200, 0, 200), -1))
+        }
+    }
+
     private fun play(c: Context, level: Int) {
         if (level <= 0) return
         val (ms, amp) = when (level) { 1 -> 12L to 60; 2 -> 20L to 130; else -> 32L to 255 }

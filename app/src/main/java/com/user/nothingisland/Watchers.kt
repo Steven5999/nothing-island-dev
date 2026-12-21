@@ -106,6 +106,16 @@ class Watchers(private val ctx: Context) {
                                 card = CardData("$lvl %", "EN CHARGE", null, GlyphView.BOLT, compact = "$lvl %", stats = stats, fill = lvl / 100f))))
                         }
                     }
+                    // Alerte de charge : à 80 % ou 100 % (réglage « Alerte de charge »), animation + vibration
+                    val alertAt = when (Prefs.int(ctx, "charge_alert", 0)) { 1 -> 80; 2 -> 100; else -> 0 }
+                    if (alertAt > 0 && plugged && lastLevel != -1 && lastLevel < alertAt && lvl >= alertAt &&
+                        SystemClock.elapsedRealtime() - t0 > 3000) {
+                        val done = alertAt == 100
+                        val sub = if (done) "CHARGE TERMINÉE" else "CHARGE À $alertAt %"
+                        IslandBus.emit(Signal.Live(LiveItem(Integration.CHARGING, "$lvl %", sub, ttlMs = 5000,
+                            card = CardData("$lvl %", sub, null, GlyphView.BOLT, compact = "$lvl %", fill = lvl / 100f))))
+                        Haptics.chargeAlert(ctx)
+                    }
                     lastPlugged = plugged
                     lastLevel = lvl
                 }

@@ -672,6 +672,20 @@ fun AmazonPanel(open: Boolean) {
     }
 }
 
+@Composable
+fun ChargePanel(open: Boolean) {
+    val ctx = LocalContext.current
+    var mode by remember { mutableIntStateOf(Prefs.int(ctx, "charge_alert", 0)) }
+    AnimatedVisibility(open, enter = expandVertically(tween(260)) + fadeIn(tween(200)), exit = shrinkVertically(tween(220)) + fadeOut(tween(120))) {
+        Column(Modifier.padding(bottom = 8.dp)) {
+            Text("Alerte de charge", color = NWhite, fontSize = 16.sp, modifier = Modifier.padding(top = 8.dp))
+            Text("Une animation et une vibration quand la batterie atteint ce niveau pendant la charge.", color = NGray, fontSize = 13.sp,
+                modifier = Modifier.padding(top = 2.dp, bottom = 10.dp))
+            Segmented(listOf("Non", "80 %", "100 %"), mode) { mode = it; Prefs.putInt(ctx, "charge_alert", it) }
+        }
+    }
+}
+
 // ───────── Onglet APPLICATIONS (intégrations & ordre) ─────────
 @Composable
 fun IntegrationsScreen() {
@@ -681,6 +695,7 @@ fun IntegrationsScreen() {
     var msgOpen by remember { mutableStateOf(false) }
     var mediaOpen by remember { mutableStateOf(false) }
     var amzOpen by remember { mutableStateOf(false) }
+    var chargeOpen by remember { mutableStateOf(false) }
 
     fun move(i: Int, dir: Int) {
         val j = i + dir
@@ -721,6 +736,10 @@ fun IntegrationsScreen() {
                             RoundBtn(Icons.Rounded.Settings, if (amzOpen) NWhite else NRed) { amzOpen = !amzOpen }
                             Spacer(Modifier.width(6.dp))
                         }
+                        if (i == Integration.CHARGING) {
+                            RoundBtn(Icons.Rounded.Settings, if (chargeOpen) NWhite else NRed) { chargeOpen = !chargeOpen }
+                            Spacer(Modifier.width(6.dp))
+                        }
                         if (i == Integration.MEDIA) {
                             RoundBtn(Icons.Rounded.Settings, if (mediaOpen) NWhite else NRed) { mediaOpen = !mediaOpen }
                             Spacer(Modifier.width(6.dp))
@@ -749,6 +768,7 @@ fun IntegrationsScreen() {
                     }
                     if (i == Integration.MESSAGES) MessagingAppsPanel(msgOpen)
                     if (i == Integration.DELIVERY) AmazonPanel(amzOpen)
+                    if (i == Integration.CHARGING) ChargePanel(chargeOpen)
                     if (idx < order.lastIndex) DotDivider()
                 }
             }
