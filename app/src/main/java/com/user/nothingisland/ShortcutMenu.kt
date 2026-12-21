@@ -22,6 +22,7 @@ class ShortcutMenu(private val ctx: Context, private val wm: WindowManager) {
     private val autoClose = Runnable { close() }
 
     val isOpen get() = view != null
+    var onClose: () -> Unit = {}
 
     fun open(ids: List<String>, type: Int, y: Int, onPick: (String) -> Unit) {
         close()
@@ -101,5 +102,6 @@ class ShortcutMenu(private val ctx: Context, private val wm: WindowManager) {
         view = null
         v.removeCallbacks(autoClose)
         runCatching { wm.removeView(v) }
+        onClose()
     }
 }

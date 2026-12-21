@@ -20,6 +20,12 @@ object StatusBarIcons {
         return HIDDEN.all { it in cur }
     }
 
+    /** Bannières Android (« heads-up ») : coupées, seule Island annonce les notifications. */
+    fun popupsHidden(c: Context) = Settings.Global.getInt(c.contentResolver, "heads_up_notifications_enabled", 1) == 0
+
+    fun setPopupsHidden(c: Context, hide: Boolean): Boolean = canWrite(c) &&
+        runCatching { Settings.Global.putInt(c.contentResolver, "heads_up_notifications_enabled", if (hide) 0 else 1) }.getOrDefault(false)
+
     fun set(c: Context, hide: Boolean) {
         if (!canWrite(c)) return
         runCatching {

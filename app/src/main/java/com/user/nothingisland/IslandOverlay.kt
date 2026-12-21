@@ -845,6 +845,9 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
     // Tests (bouton ▶ des onglets APPS / ÉVÉN.) : un seul à la fois, toujours visible, courte durée
     private val testKeys = mutableSetOf<Integration>()
     private var pinned: Integration? = null
+    private var menuOpen = false
+    private val history = ArrayList<LiveItem>() // dernières notifications, la plus récente à la fin
+    private var replay: Runnable? = null
     private var lastTapAt = 0L
     private var tapToggled = false
     private var tapPrevExpanded = false
@@ -1149,9 +1152,13 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         Haptics.pulse(ctx, "gesture")
         Sfx.play(ctx, R.raw.sfx_menu)
         press()
-        shortcutMenu.open(ids, params.type, params.y + root.height) { id ->
+        val y = params.y + root.height
+        shortcutMenu.onClose = { menuOpen = false; root.visibility = View.VISIBLE; render(); updateCamRing() }
+        shortcutMenu.open(ids, params.type, y) { id ->
             if (id == "open") open?.invoke() else Shortcuts.run(ctx, id) { takeScreenshot() }
         }
+        // Menu ouvert : l'île disparaît, seul le cercle rouge reste autour de la caméra
+        if (shortcutMenu.isOpen) { menuOpen = true; root.visibility = View.INVISIBLE; updateCamRing() }
     }
 
     // Dernière mesure valide du trou de la caméra en portrait : sert de secours si Android renvoie
@@ -1271,7 +1278,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
      */
     private fun updateCamRing() {
         val preview = guideOn && Prefs.bool(ctx, "cam_ring", true)
-        if (!(ringWanted || preview) || landscape || userHidden || !attached || Loop.paused) {
+        if (!(ringWanted || menuOpen || preview) || landscape || userHidden || !attached || Loop.paused) {
             camRing.spin(false)
             if (camRingAdded) { runCatching { wm.removeViewImmediate(camRing) }; camRingAdded = false }
             return
@@ -1490,6 +1497,11 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
                     if (current != null) { h.removeCallbacks(endEvent); queue.clear(); current = null }
                     pinned = it.integration
                 }
+                if (it.urgent && !s.force && it.integration != Integration.CALLS) {
+                    history.removeAll { old -> old.title == it.title && old.subtitle == it.subtitle }
+                    history.add(it)
+                    if (history.size > 10) history.removeAt(0)
+                }
                 val prev = live[it.integration]
                 live[it.integration] = it
                 // Mise à jour identique à ce qui est déjà affiché (la navigation en envoie en continu) : rien à redessiner
@@ -1548,6 +1560,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
     // ───────── Rendu ─────────
     private fun render() {
         if (hiddenByUser()) { shortcutMenu.close(); hide(); return }
+        if (menuOpen) return
         var ev = current
         var item = if (ev == null) topLive() else null
         if ((ev ?: item?.integration).let { it != null && it == suppressedKey }) { ev = null; item = null }
@@ -1966,6 +1979,11 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
     /** Balayage gauche/droite : passe à l'intégration active suivante / précédente (musique, navigation…). */
     private fun swipeSide(toNext: Boolean) {
         if (current != null || inCard || !Prefs.bool(ctx, "swipe_switch", true)) return
+        val at = history.indexOfFirst { it === topLive() }
+        if (at >= 0 && history.size > 1) {
+            showPast(history[(at + if (toNext) history.size - 1 else 1) % history.size])
+            return
+        }
         val order = Prefs.order(ctx)
         val items = live.values.filter { Prefs.integrationOn(ctx, it.integration) }.sortedBy { order.indexOf(it.integration) }
         if (items.size < 2) return
@@ -1995,9 +2013,34 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         h.postDelayed({ root.alpha = a }, 1000)
     }
 
-    /** Swipe vers le bas : ressort la notification si elle est encore active. */
+    /** Réaffiche une ancienne notification pendant 8 s. */
+    private fun showPast(item: LiveItem) {
+        replay?.let { h.removeCallbacks(it) }
+        Haptics.pulse(ctx, "gesture")
+        live[item.integration] = item
+        pinned = item.integration
+        suppressedKey = null
+        expanded = false
+        val r = Runnable {
+            if (live[item.integration] === item) {
+                live.remove(item.integration)
+                if (pinned == item.integration) pinned = null
+                if (live.isEmpty()) expanded = false
+                render()
+            }
+        }
+        replay = r
+        h.postDelayed(r, 8000L)
+        render()
+    }
+
+    /** Swipe vers le bas : ressort la notification masquée, sinon la dernière reçue. */
     private fun swipeDown() {
-        val key = suppressedKey ?: run { if (root.visibility == View.VISIBLE) nudge(dp(6)); return }
+        val key = suppressedKey ?: run {
+            val last = history.lastOrNull()
+            if (current == null && last != null) showPast(last) else if (root.visibility == View.VISIBLE) nudge(dp(6))
+            return
+        }
         suppressedKey = null
         val stillThere = key === current || (key is Integration && live.containsKey(key))
         if (stillThere) { Haptics.pulse(ctx, "gesture"); render() }
