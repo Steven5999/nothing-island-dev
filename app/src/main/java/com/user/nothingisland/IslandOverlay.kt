@@ -176,9 +176,12 @@ class GlyphView(ctx: Context, var kind: Int) : View(ctx) {
     private val strokeP = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
     private val path = Path()
     private val rect = RectF()
+    private val bitmapP = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val measure = android.graphics.PathMeasure()
+    private val pos = FloatArray(2)
 
     override fun onDraw(c: Canvas) {
-        image?.let { c.drawBitmap(it, null, android.graphics.Rect(0, 0, width, height), android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)); return }
+        image?.let { rect.set(0f, 0f, width.toFloat(), height.toFloat()); c.drawBitmap(it, null, rect, bitmapP); return }
         val w = width.toFloat(); val h = height.toFloat()
         paint.color = tint; strokeP.color = tint; path.reset()
         val r = w * 0.03f
@@ -422,8 +425,7 @@ class GlyphView(ctx: Context, var kind: Int) : View(ctx) {
                 path.moveTo(w * .24f, h * .80f); path.cubicTo(w * .95f, h * .80f, w * .05f, h * .22f, w * .74f, h * .22f)
                 c.drawPath(path, strokeP)
                 c.drawCircle(w * .22f, h * .80f, w * .11f, paint); c.drawCircle(w * .76f, h * .22f, w * .13f, paint)
-                val pm = android.graphics.PathMeasure(path, false); val pos = FloatArray(2)
-                pm.getPosTan(pm.length * t, pos, null)
+                measure.setPath(path, false); measure.getPosTan(measure.length * t, pos, null)
                 paint.color = 0xFFD71921.toInt(); c.drawCircle(pos[0], pos[1], w * .11f, paint); paint.color = tint
             }
             REMINDER -> {
@@ -504,6 +506,9 @@ class LiquidView(ctx: Context) : View(ctx) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val path = Path()
     private var phase = 0f
+    private var gradCol = 0
+    private var gradBase = -1f
+    private var gradH = -1f
     private var anim: ValueAnimator? = null
 
     fun setRunning(on: Boolean) {
@@ -529,7 +534,11 @@ class LiquidView(ctx: Context) : View(ctx) {
         }
         path.lineTo(w, h); path.close()
         val col = if (byLevel) GlyphView.batteryColor(fill) else color
-        paint.shader = LinearGradient(0f, base, 0f, h, ColorUtils.setAlphaComponent(col, 235), ColorUtils.setAlphaComponent(col, 110), Shader.TileMode.CLAMP)
+        // Le dégradé n'est recréé que si le niveau, la taille ou la couleur changent (pas à chaque vague)
+        if (col != gradCol || base != gradBase || h != gradH) {
+            gradCol = col; gradBase = base; gradH = h
+            paint.shader = LinearGradient(0f, base, 0f, h, ColorUtils.setAlphaComponent(col, 235), ColorUtils.setAlphaComponent(col, 110), Shader.TileMode.CLAMP)
+        }
         c.drawPath(path, paint)
     }
 

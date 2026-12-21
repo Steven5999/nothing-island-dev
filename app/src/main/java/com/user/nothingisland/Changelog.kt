@@ -68,6 +68,8 @@ private val NEWS: List<News> = listOf(
     News(
         "Correctif Gemini",
         "Une notification Gemini n'affiche plus l'icône de sport dans l'île.",
+        "Nouvelle icône et capture qui vibre",
+        "Le logo capsule devient l'icône de l'appli. La capture par double appui vibre même en silencieux. Animations de l'île allégées.",
     ),
     News(
         "Nouvelles animations et alerte de mise à jour",
