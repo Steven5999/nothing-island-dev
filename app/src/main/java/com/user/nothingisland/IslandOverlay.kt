@@ -638,6 +638,8 @@ class CamRingView(ctx: Context) : View(ctx) {
         set(v) { if (field != v) { field = v; shader = null; invalidate() } }
     private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
     private val arc = RectF()
+    var stroke = 0f
+        set(v) { if (field != v) { field = v; invalidate() } }
     private var shader: SweepGradient? = null
     private var angle = 0f
     private val loop = Loop(1500) { angle = it * 360f; invalidate() }
@@ -649,7 +651,7 @@ class CamRingView(ctx: Context) : View(ctx) {
     override fun onDetachedFromWindow() { loop.stop(); super.onDetachedFromWindow() }
 
     override fun onDraw(c: Canvas) {
-        val sw = resources.displayMetrics.density * 1.8f
+        val sw = stroke
         val r = minOf(width, height) / 2f - sw
         val cx = width / 2f; val cy = height / 2f
         p.strokeWidth = sw
@@ -756,6 +758,7 @@ class EqView(ctx: Context) : View(ctx) {
  * La position et la taille du trou sont détectées automatiquement (DisplayCutout).
  */
 class IslandOverlay(private val ctx: Context, private val a11y: android.accessibilityservice.AccessibilityService? = null) {
+    private val TEXT_W_PCT = 72
     private val wm = (a11y ?: ctx).getSystemService(WindowManager::class.java)
     private val h = Handler(Looper.getMainLooper())
     private val d = ctx.resources.displayMetrics.density
@@ -1272,8 +1275,10 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
             if (camRingAdded) { runCatching { wm.removeViewImmediate(camRing) }; camRingAdded = false }
             return
         }
-        val diameter = (holeD + dp(8 + Prefs.int(ctx, "ring_size", 0))).coerceAtLeast(dp(10))
-        val size = diameter + (d * 3.6f).toInt()
+        val diameter = (holeD + dp(8 + Prefs.int(ctx, "ring_size", Defaults.RING_SIZE))).coerceAtLeast(dp(10))
+        val stroke = d * Prefs.int(ctx, "ring_w", Defaults.RING_W)
+        camRing.stroke = stroke
+        val size = diameter + (stroke * 2f).toInt()
         val lp = WindowManager.LayoutParams(
             size, size,
             if (a11y != null) WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY else WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
@@ -1283,8 +1288,8 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         )
         lp.gravity = Gravity.TOP or Gravity.START
         lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-        lp.x = Math.round(holeX - size / 2f) + dp(Prefs.int(ctx, "ring_x", 0))
-        lp.y = Math.round(holeY - size / 2f) + dp(Prefs.int(ctx, "ring_y", 0))
+        lp.x = Math.round(holeX - size / 2f) + dp(Prefs.int(ctx, "ring_x", Defaults.RING_X))
+        lp.y = Math.round(holeY - size / 2f) + dp(Prefs.int(ctx, "ring_y", Defaults.RING_Y))
         // Sans cela, Android bloque les touchers qui traversent une fenêtre superposée classique
         if (a11y == null) lp.alpha = 0.8f
         if (camRingAdded) runCatching { wm.updateViewLayout(camRing, lp) }
@@ -1374,7 +1379,10 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         // Le réglage « Largeur » (len_adj) élargit aussi le plafond : sinon, dès que l'île a du contenu,
         // elle est déjà au plafond (% max) et le curseur ne change plus rien.
         val extra = dp(Prefs.int(ctx, "len_adj", Defaults.LEN_ADJ)).coerceAtLeast(0)
-        val pct = if (maxWPct < 100) sw * maxWPct / 100 + extra else Int.MAX_VALUE
+        // Avec du texte, l'île a besoin de plus de place que la limite « au repos », sinon il est coupé
+        val hasText = listOf(titleTv, subTv).any { it.visibility == View.VISIBLE && it.text.isNotBlank() }
+        val limit = if (hasText) maxOf(maxWPct, TEXT_W_PCT) else maxWPct
+        val pct = if (limit < 100) sw * limit / 100 + extra else Int.MAX_VALUE
         return maxOf(minOf(room, pct), gapW + dp(24), minContentW)
     }
 
@@ -1689,9 +1697,9 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         liquid.setRunning(false)
         stateIcon.visibility = View.GONE
         if (ev != null) {
-            // Icônes à la place du texte (le texte était trop grand pour la capsule et se faisait couper)
+            // Icône + nom de l'événement à gauche, état ou appareil à droite
             val off = ev.type.name.endsWith("_OFF")
-            type(titleTv, ""); titleTv.visibility = View.GONE
+            type(titleTv, ev.type.label)
             dot.visibility = View.GONE
             capIcon.image = null; capIcon.kind = GlyphView.forEvent(ev.type)
             capIcon.tint = if (off) 0xFFB0B0B0.toInt() else accent
@@ -1708,18 +1716,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
                 }
                 else -> {}
             }
-            val short = d != null && d.length <= 5 && ev.type == IslandEvent.LOW_BATTERY
-            if (short) setSub(d) else {
-                setSub(null)
-                stateIcon.kind = when {
-                    ev.type == IslandEvent.SOUND_PROFILE -> when (d) { "SILENCIEUX" -> GlyphView.CROSS; "VIBREUR" -> GlyphView.VIBRATE; else -> GlyphView.CHECK }
-                    ev.type == IslandEvent.LOW_BATTERY -> GlyphView.DOT
-                    off -> GlyphView.CROSS
-                    else -> GlyphView.CHECK
-                }
-                stateIcon.tint = if (off || (ev.type == IslandEvent.SOUND_PROFILE && d == "SILENCIEUX")) 0xFFB0B0B0.toInt() else accent
-                stateIcon.visibility = View.VISIBLE; stateIcon.invalidate()
-            }
+            setSub(d ?: ev.type.detail)
         } else if (item != null && isMedia) {
             val art = item.art
             if (art != null) {
@@ -1748,7 +1745,8 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
                 if (item.playing) eqCard.start() else eqCard.stop()
             } else {
                 setSub(null)
-                if (art != null) { artIv.visibility = View.VISIBLE; type(titleTv, ""); titleTv.visibility = View.GONE } else { titleTv.textSize = 22f; type(titleTv, "♪") }
+                if (art != null) artIv.visibility = View.VISIBLE
+                type(titleTv, item.title)
                 eq.visibility = View.VISIBLE
                 if (item.playing) eq.start() else eq.stop()
             }
@@ -1797,8 +1795,9 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
                 if (item?.integration == Integration.CHARGING && cd.fill >= 0f) {
                     capIcon.kind = GlyphView.BATTERY; capIcon.animateLevel(0f, cd.fill, !reduceAnim())
                 }
-                titleTv.visibility = View.GONE
-                setSub(null)
+                // Qui appelle, qui écrit, distance du guidage, minuteur… : toujours écrit à côté de l'icône
+                type(titleTv, ""); titleTv.visibility = View.GONE
+                setSub(cd.compact ?: cd.big)
             }
         } else if (item != null) {
             type(titleTv, item.title)
@@ -2257,7 +2256,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         if (mode == Mode.IN && !idleMode) appearFx()
     }
 
-    private fun textCap() = (dp(64) * scale.coerceAtLeast(0.85f)).toInt()
+    private fun textCap() = (dp(92) * scale.coerceAtLeast(0.85f)).toInt()
 
     /** Le texte ne déborde jamais de l'île : s'il y a moins de place que prévu, il est tronqué (…). */
     private fun fitText(tw: Int) {
@@ -2446,7 +2445,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
 class MarqueeTv(c: android.content.Context) : TextView(c) {
     init {
         ellipsize = TextUtils.TruncateAt.MARQUEE
-        marqueeRepeatLimit = -1
+        marqueeRepeatLimit = 2
         setHorizontallyScrolling(true)
         isSelected = true
     }

@@ -440,18 +440,19 @@ fun SizePositionScreen(onBack: () -> Unit) {
             SectionTitle("Cercle autour de la caméra")
             key(tick) {
                 NCard {
-                    PrefSlider("Position X du cercle", "ring_x", 0, -30, 30, " dp", resetLabel = "Centrer", tick = tick,
+                    PrefSlider("Position X du cercle", "ring_x", Defaults.RING_X, -30, 30, " dp", resetLabel = "Centrer", tick = tick,
                         minusIcon = Icons.Rounded.ChevronLeft, plusIcon = Icons.Rounded.ChevronRight)
-                    PrefSlider("Position Y du cercle", "ring_y", 0, -30, 30, " dp", resetLabel = "Centrer", tick = tick,
+                    PrefSlider("Position Y du cercle", "ring_y", Defaults.RING_Y, -30, 30, " dp", resetLabel = "Centrer", tick = tick,
                         minusIcon = Icons.Rounded.KeyboardArrowUp, plusIcon = Icons.Rounded.KeyboardArrowDown)
-                    PrefSlider("Taille du cercle", "ring_size", 0, -8, 30, " dp", resetLabel = "Réinitialiser", tick = tick)
+                    PrefSlider("Taille du cercle", "ring_size", Defaults.RING_SIZE, -8, 30, " dp", resetLabel = "Réinitialiser", tick = tick)
+                    PrefSlider("Épaisseur du cercle", "ring_w", Defaults.RING_W, 1, 8, " dp", resetLabel = "Réinitialiser", tick = tick)
                     Spacer(Modifier.height(8.dp))
                 }
             }
             Hint("Le cercle s'affiche en direct sur la caméra tant que tu es sur cet écran (s'il est activé dans les animations).")
             SectionTitle("Limites (anti-débordement)")
             LimitsPreview(mw, edge, cardW, cardH)
-            Hint("Zones rouges : marge d'écran. Pointillés : largeur max d'Island. Noir : Island (contenu long) et la carte, chacun à sa propre taille limite (la carte ne dépend pas de la largeur d'Island). Le même visuel s'affiche en vrai sur ton écran quand tu bouges un curseur.")
+            Hint("Zones rouges : marge d'écran. Pointillés : largeur max d'Island (elle s'élargit davantage quand elle affiche du texte). Noir : Island (contenu long) et la carte, chacun à sa propre taille limite (la carte ne dépend pas de la largeur d'Island). Le même visuel s'affiche en vrai sur ton écran quand tu bouges un curseur.")
             Spacer(Modifier.height(8.dp))
             key(tick) {
                 NCard {
@@ -465,7 +466,7 @@ fun SizePositionScreen(onBack: () -> Unit) {
             }
             Hint("Island et les cartes ne dépassent jamais ces tailles, quel que soit le contenu. Carte par défaut : 310 × 160 dp. La position est aussi bornée pour rester dans l'écran.")
             ResetButton("Tout réinitialiser") {
-                resetPrefs(ctx, listOf("adj_x", "adj_y", "len_adj", "h_adj", "size_pct", "gap_adj", "max_w_pct", "edge_margin", "max_card_w", "max_card_h", "ring_x", "ring_y", "ring_size"))
+                resetPrefs(ctx, listOf("adj_x", "adj_y", "len_adj", "h_adj", "size_pct", "gap_adj", "max_w_pct", "edge_margin", "max_card_w", "max_card_h", "ring_x", "ring_y", "ring_size", "ring_w"))
                 x = Defaults.ADJ_X; y = Defaults.ADJ_Y; mw = Defaults.MAX_W_PCT; edge = Defaults.EDGE_MARGIN
                 cardW = Defaults.MAX_CARD_W; cardH = Defaults.MAX_CARD_H; tick++
             }
