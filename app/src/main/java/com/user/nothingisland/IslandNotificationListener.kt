@@ -98,6 +98,18 @@ class IslandNotificationListener : NotificationListenerService() {
     private val navPkgs = setOf("com.google.android.apps.maps", "com.waze")
     private val deliveryPkgs = listOf("ubercab", "mtakso", "taxify", "deliveroo", "doordash", "lyft", "justeat", "heetch", "grofers", "glovo")
 
+    private fun isGemini(sbn: StatusBarNotification): Boolean {
+        val pkg = sbn.packageName.lowercase()
+        if (pkg == "com.google.android.apps.bard") return true
+        if (pkg != "com.google.android.googlequicksearchbox") return false
+        val n = sbn.notification
+        val e = n.extras
+        val txt = listOf(n.channelId, sbn.tag, e.getCharSequence(Notification.EXTRA_TITLE),
+            e.getCharSequence(Notification.EXTRA_TEXT), e.getCharSequence(Notification.EXTRA_SUB_TEXT))
+            .joinToString(" ") { it?.toString() ?: "" }.lowercase()
+        return "gemini" in txt || "bard" in txt
+    }
+
     private fun integrationFor(sbn: StatusBarNotification): Integration? {
         val pkg = sbn.packageName.lowercase()
         val n = sbn.notification
@@ -113,6 +125,8 @@ class IslandNotificationListener : NotificationListenerService() {
             ongoing && pkg in navPkgs -> Integration.NAVIGATION
             ("deskclock" in pkg || pkg.endsWith(".clock")) && ongoing -> Integration.CLOCK
             "recorder" in pkg && ongoing -> Integration.VOICE
+            // Gemini vit dans l'appli Google : ses notifications ne sont pas des scores sportifs
+            ongoing && isGemini(sbn) -> null
             pkg == "com.google.android.googlequicksearchbox" && ongoing -> Integration.SPORTS
             ongoing && deliveryPkgs.any { it in pkg } -> Integration.DELIVERY
             n.category == Notification.CATEGORY_PROGRESS ||

@@ -66,6 +66,8 @@ private class News(val title: String, val desc: String, val visual: (@Composable
 
 private val NEWS: List<News> = listOf(
     News(
+        "Correctif Gemini",
+        "Une notification Gemini n'affiche plus l'icône de sport dans l'île.",
         "Alerte de charge",
         "Island s'anime et vibre quand la batterie atteint 80 % ou 100 % pendant la charge. Choisis le niveau (ou désactive) dans Applications > Charge, via la roue de réglages.",
         "Nouvelle icône et capture qui vibre",
