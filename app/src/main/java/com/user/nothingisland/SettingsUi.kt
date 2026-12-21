@@ -267,6 +267,8 @@ fun AnimPreview(
 
     val emph = remember { CubicBezierEasing(0.2f, 0f, 0f, 1f) }
     val exitE = remember { CubicBezierEasing(0.4f, 0f, 0.2f, 1f) }
+    fun prog(r: Float, lag: Float, ease: (Float) -> Float) = ease(((r - lag) / (1f - lag)).coerceIn(0f, 1f))
+
     val idleW = if (mini) 112f else 30f
     val idleH = 30f
     val openW = 236f
