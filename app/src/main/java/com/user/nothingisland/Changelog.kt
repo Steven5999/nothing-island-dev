@@ -66,6 +66,10 @@ private class News(val title: String, val desc: String, val visual: (@Composable
 
 private val NEWS: List<News> = listOf(
     News(
+        "Icônes animées et nouveaux styles",
+        "Lampe torche, sport, téléchargement, minuteur et navigation ont leur icône animée. La batterie faible s'anime toujours. Deux styles d'expansion en plus (Élastique, Doux). Roue de réglages sur le lecteur multimédia. Icônes Snapchat et TikTok redessinées. La mini capsule n'affiche plus de texte (réactivable dans Apparence).",
+    ),
+    News(
         "Cadenas, batterie et Amazon",
         "Le cadenas s'ouvre quand l'appareil est déverrouillé. La batterie passe du vert au rouge quand elle est faible, et du rouge au vert en charge selon le niveau. Amazon : dans Applications > Trajets et livraisons (icône réglages), lie l'appli, choisis à combien d'arrêts être prévenu et teste. Le visualiseur audio a maintenant sa couleur, à côté de « Lueur animée » (sans choix, il suit la pochette ou l'accent).",
     ),

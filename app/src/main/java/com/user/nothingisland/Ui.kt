@@ -662,6 +662,7 @@ fun IntegrationsScreen() {
     var master by remember { mutableStateOf(Prefs.bool(ctx, "integrations_master")) }
     var order by remember { mutableStateOf(Prefs.order(ctx)) }
     var msgOpen by remember { mutableStateOf(false) }
+    var mediaOpen by remember { mutableStateOf(false) }
     var amzOpen by remember { mutableStateOf(false) }
 
     fun move(i: Int, dir: Int) {
@@ -703,6 +704,10 @@ fun IntegrationsScreen() {
                             RoundBtn(Icons.Rounded.Settings, if (amzOpen) NWhite else NRed) { amzOpen = !amzOpen }
                             Spacer(Modifier.width(6.dp))
                         }
+                        if (i == Integration.MEDIA) {
+                            RoundBtn(Icons.Rounded.Settings, if (mediaOpen) NWhite else NRed) { mediaOpen = !mediaOpen }
+                            Spacer(Modifier.width(6.dp))
+                        }
                         RoundBtn(Icons.Rounded.PlayArrow) { testIntegration(ctx, i) }
                         Spacer(Modifier.width(6.dp))
                         NSwitch(on) { on = it; Prefs.putIntegrationOn(ctx, i, it) }
@@ -711,6 +716,13 @@ fun IntegrationsScreen() {
                                 modifier = Modifier.size(32.dp).bounceClick { Haptics.pulse(ctx, "app"); move(idx, -1) })
                             Icon(Icons.Rounded.KeyboardArrowDown, null, tint = if (idx < order.lastIndex) NWhite else NLine,
                                 modifier = Modifier.size(32.dp).bounceClick { Haptics.pulse(ctx, "app"); move(idx, 1) })
+                        }
+                    }
+                    if (i == Integration.MEDIA) AnimatedVisibility(mediaOpen) {
+                        Column {
+                            PrefSwitch("Couleurs dynamiques", "La carte prend la couleur de la pochette", "dynamic_color", Defaults.DYNAMIC_COLOR)
+                            PrefSwitch("Pochette qui tourne", "Pendant la lecture", "spin_art", true)
+                            StyleSlider("Réduction de la musique en pause", "media_collapse", 30, 5, 120, " s")
                         }
                     }
                     if (i == Integration.MESSAGES) MessagingAppsPanel(msgOpen)

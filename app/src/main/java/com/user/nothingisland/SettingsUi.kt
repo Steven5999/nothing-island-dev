@@ -274,6 +274,8 @@ fun AnimPreview(
     val easeIn: (Float) -> Float = when {
         reduce || bounce == 0 -> { t -> emph.transform(t) }
         style == 1 -> { t -> robot.transform(t) }
+        style == 2 -> { t -> val u = t - 1f; u * u * (3.6f * u + 2.6f) + 1f }
+        style == 3 -> { t -> CubicBezierEasing(0.45f, 0f, 0.15f, 1f).transform(t) }
         else -> springEase
     }
     fun prog(r: Float, lag: Float, ease: (Float) -> Float) = ease(((r - lag) / (1f - lag)).coerceIn(0f, 1f))
@@ -493,7 +495,7 @@ fun AnimationsScreen(onBack: () -> Unit) {
             SectionTitle("État de l'aperçu")
             Segmented(listOf("Réduite", "Mini"), if (mini) 1 else 0) { mini = it == 1 }
             key(tick) {
-                PrefSegmented("Style d'animation d'expansion", listOf("Comme un fruit", "Comme un robot"), "anim_style", 0, tick) { style = it }
+                PrefSegmented("Style d'animation d'expansion", listOf("Fruit", "Robot", "Élastique", "Doux"), "anim_style", 0, tick) { style = it }
                 PrefSegmented("Intensité du rebond", listOf("Aucun", "Normal", "Élevé", "Max"), "bounce", 1, tick) { bounce = it }
                 SectionTitle("Durée de l'animation")
                 NCard {
@@ -620,6 +622,8 @@ fun AppearanceScreen(onBack: () -> Unit) {
                 NCard {
                     PrefToggle("Island au repos", "Petite pilule toujours visible autour de la caméra", "idle_pill", true, tick)
                     DotDivider()
+                    PrefToggle("Texte dans la mini capsule", "Affiche le temps, le pourcentage ou le nom à côté de l'icône", "mini_text", false, tick)
+                    DotDivider()
                     PrefToggle("Masquer en paysage", "Cache Island pendant une vidéo en plein écran", "hide_landscape", true, tick)
                     DotDivider()
                     PrefSlider("Échelle", "size_pct", Defaults.SIZE_PCT, 60, 140, " %", step = 5, resetLabel = "Réinitialiser", tick = tick) { scale = it }
@@ -664,7 +668,7 @@ fun AppearanceScreen(onBack: () -> Unit) {
                 }
             }
             ResetButton("Réinitialiser l'apparence") {
-                resetPrefs(ctx, listOf("idle_shape", "idle_pill", "hide_landscape", "size_pct", "gap_adj", "corner_dp", "outline_w", "c_bg", "c_text", "c_accent", "c_outline", "glow", "c_glow", "c_eq", "dynamic_color", "spin_art", "burnin", "media_collapse")); tick++
+                resetPrefs(ctx, listOf("idle_shape", "idle_pill", "hide_landscape", "mini_text", "size_pct", "gap_adj", "corner_dp", "outline_w", "c_bg", "c_text", "c_accent", "c_outline", "glow", "c_glow", "c_eq", "dynamic_color", "spin_art", "burnin", "media_collapse")); tick++
             }
         }
     }
