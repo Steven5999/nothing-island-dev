@@ -66,6 +66,10 @@ private class News(val title: String, val desc: String, val visual: (@Composable
 
 private val NEWS: List<News> = listOf(
     News(
+        "Fréquence d'images et icônes Nothing",
+        "Nouveau réglage « Fréquence d'images » pour l'appli et l'île. Les applications de messagerie se règlent maintenant depuis l'icône réglages de « Messages », et leurs icônes sont redessinées en matrice de points, aussi dans l'île à l'arrivée d'un message.",
+    ),
+    News(
         "Appel en Dynamic Island",
         "L'appel reste dans la capsule, qui vibre quand ça sonne. Touche-la : elle se transforme en carte avec Répondre / Refuser, puis redevient capsule sans jamais disparaître.",
     ) { CallMorphVisual() },

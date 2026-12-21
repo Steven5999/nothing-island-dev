@@ -1,6 +1,5 @@
 package com.user.nothingisland
 
-import androidx.core.graphics.drawable.toBitmap
 import android.app.Notification
 import android.content.ComponentName
 import android.media.MediaMetadata
@@ -128,7 +127,6 @@ class IslandNotificationListener : NotificationListenerService() {
     /** Dernier contenu envoyé par intégration à mise à jour continue : on n'émet rien si rien n'a changé. */
     private val lastSig = HashMap<Integration, String>()
     private val labels = HashMap<String, String>()
-    private val icons = HashMap<String, android.graphics.Bitmap?>()
     private val streaming = setOf(Integration.NAVIGATION, Integration.PROGRESS, Integration.CLOCK, Integration.GRAVL, Integration.DELIVERY)
 
     private fun clearInt(i: Integration) { lastSig.remove(i); IslandBus.emit(Signal.Clear(i)) }
@@ -208,11 +206,7 @@ class IslandNotificationListener : NotificationListenerService() {
         }
         IslandBus.emit(Signal.Live(LiveItem(i, title.take(40), sub, pct, ttlMs = ttl, actions = acts,
             open = { runCatching { n.contentIntent?.send() } }, card = card,
-            art = if (i == Integration.MESSAGES || i == Integration.CALLS) appIcon(sbn.packageName) else null)))
-    }
-
-    private fun appIcon(pkg: String) = icons.getOrPut(pkg) {
-        runCatching { packageManager.getApplicationIcon(pkg).toBitmap(96, 96) }.getOrNull()
+            art = if (i == Integration.MESSAGES) AppIcons.bitmap(sbn.packageName, 96) else null)))
     }
 
     private fun appLabel(pkg: String): String = runCatching {
