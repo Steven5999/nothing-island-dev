@@ -149,6 +149,10 @@ object Defaults {
     const val H_ADJ = 16
     const val SIZE_PCT = 75
     const val GAP_ADJ = 4
+    const val RING_X = 0
+    const val RING_Y = -1
+    const val RING_SIZE = -2
+    const val RING_W = 3
     const val MAX_W_PCT = 30
     const val EDGE_MARGIN = 24
     const val MAX_CARD_W = 310
@@ -180,7 +184,7 @@ object Prefs {
     fun integrationOn(c: Context, i: Integration) = bool(c, "in_${i.name}")
     fun putIntegrationOn(c: Context, i: Integration, v: Boolean) = putBool(c, "in_${i.name}", v)
     fun reset(c: Context, keys: List<String>) = sp(c).edit().apply { keys.forEach { remove(it) } }.apply()
-    val STYLE_KEYS = listOf("size_pct", "gap_adj", "corner_dp", "outline_w", "c_bg", "c_text", "c_accent", "c_outline", "idle_pill", "len_adj", "anim_ms", "center_guide", "hide_landscape", "glow", "c_glow", "c_eq", "cam_ring", "ring_x", "ring_y", "ring_size", "h_adj", "dynamic_color", "spin_art", "burnin", "media_collapse", "adj_x", "adj_y", "bounce", "anim_style", "reduce_anim", "idle_shape", "fx_level", "press_fx", "max_w_pct", "edge_margin", "max_card_w", "max_card_h")
+    val STYLE_KEYS = listOf("size_pct", "gap_adj", "corner_dp", "outline_w", "c_bg", "c_text", "c_accent", "c_outline", "idle_pill", "len_adj", "anim_ms", "center_guide", "hide_landscape", "glow", "c_glow", "c_eq", "cam_ring", "ring_x", "ring_y", "ring_size", "ring_w", "h_adj", "dynamic_color", "spin_art", "burnin", "media_collapse", "adj_x", "adj_y", "bounce", "anim_style", "reduce_anim", "idle_shape", "fx_level", "press_fx", "max_w_pct", "edge_margin", "max_card_w", "max_card_h")
     val PALETTE = listOf(0xFF000000, 0xFF1C1C1E, 0xFFFFFFFF, 0xFFD71921, 0xFF0A84FF, 0xFF30D158, 0xFFBF5AF2, 0xFFFF9F0A).map { it.toInt() }
     private var orderRaw: String? = null
     private var orderVal: List<Integration> = emptyList()

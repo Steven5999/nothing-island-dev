@@ -212,7 +212,7 @@ class IslandNotificationListener : NotificationListenerService() {
         val card = when (i) {
             // L'appel est une carte : libellé rouge, nom en grand, boutons en bas. Elle reste en Dynamic Island (qui sonne) et s'ouvre au clic.
             Integration.CALLS ->
-                CardData(title.take(40), sub, app, GlyphView.PHONE, compact = title.take(12),
+                CardData(title.take(40), sub, app, GlyphView.PHONE, compact = title.take(18),
                     buttons = acts, stayOpen = true, ring = incoming)
             // Code de connexion : la carte s'ouvre toute seule avec le code en grand et un bouton Copier
             Integration.MESSAGES -> if (code != null)
@@ -221,12 +221,12 @@ class IslandNotificationListener : NotificationListenerService() {
                         LiveAction("OUVRIR") { runCatching { n.contentIntent?.send() } },
                         LiveAction("COPIER") { copyCode(code); IslandBus.emit(Signal.Clear(Integration.MESSAGES)) },
                     ))
-            else CardData(title, "MESSAGE", app, GlyphView.DOT, compact = title.take(12), body = ex.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString() ?: text)
+            else CardData(title, "MESSAGE", app, GlyphView.DOT, compact = title.take(18), body = ex.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString() ?: text)
             Integration.REMINDERS ->
-                CardData(title, "RAPPEL", app, GlyphView.HOURGLASS, compact = title.take(12), body = text)
+                CardData(title, "RAPPEL", app, GlyphView.HOURGLASS, compact = title.take(18), body = text)
             Integration.DELIVERY ->
                 if (Amazon.isAmazon(sbn.packageName)) Amazon.card(this, title, text, Amazon.stops(sbn))
-                else CardData(title, "EN COURS", app, GlyphView.BOLT, compact = title.take(12), body = text)
+                else CardData(title, "EN COURS", app, GlyphView.BOLT, compact = title.take(18), body = text)
             Integration.NAVIGATION -> {
                 // Maps et Waze n'ont pas le même format : on rassemble tous les champs texte de la notification
                 val sub2 = ex.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()
@@ -239,7 +239,7 @@ class IslandNotificationListener : NotificationListenerService() {
                     label = if ("waze" in sbn.packageName) "WAZE" else "GOOGLE MAPS",
                     sub = lines.firstOrNull(),
                     icon = GlyphView.NAV,
-                    compact = (dist ?: title).take(12),
+                    compact = (dist ?: title).take(18),
                     body = lines.drop(1).joinToString(" · ").ifEmpty { null },
                 )
             }
@@ -248,7 +248,7 @@ class IslandNotificationListener : NotificationListenerService() {
             Integration.PROGRESS ->
                 CardData(pct?.let { "$it %" } ?: title, title, text, GlyphView.BOLT, compact = pct?.let { "$it %" } ?: title.take(10))
             else ->
-                CardData(title, i.title.uppercase(), text, GlyphView.DOT, compact = title.take(12))
+                CardData(title, i.title.uppercase(), text, GlyphView.DOT, compact = title.take(18))
         }
         // Messages et rappels s'effacent seuls ; appels et trajets restent tant que la notification existe
         val ttl = when (i) {
