@@ -59,26 +59,28 @@ object AppIcons {
         }
     }
 
-    /** Nom de l'icône de notification dans les ressources de l'appli, quand il est connu. */
-    private val resourceNames = mapOf(
-        "org.telegram.messenger" to "notification",
-        "org.thoughtcrime.securesms" to "ic_notification",
-    )
+    /** Gardent leur vraie icône (forme et dessin), repassée en rouge et blanc. */
+    private val twoTone = setOf("org.telegram.messenger", "org.thoughtcrime.securesms")
 
-    /** Lit ce logo directement dans l'appli installée, sans attendre qu'elle envoie une notification. */
-    private fun fromResources(c: Context, pkg: String): Pair<Bitmap, Rect>? {
-        val main = CompatApps.main(pkg)
-        val name = resourceNames[main] ?: return null
-        return runCatching {
-            val res = c.packageManager.getResourcesForApplication(main)
-            val id = res.getIdentifier(name, "drawable", main)
-            if (id == 0) return null
-            val d = res.getDrawable(id, null)
-            val bmp = Bitmap.createBitmap(192, 192, Bitmap.Config.ARGB_8888)
-            d.setBounds(0, 0, 192, 192)
-            d.draw(Canvas(bmp))
-            silhouette(bmp)
-        }.getOrNull()
+    private fun redAndWhite(icon: Drawable, px: Int): Pair<Bitmap, Rect>? {
+        val bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+        icon.setBounds(0, 0, px, px)
+        icon.draw(Canvas(bmp))
+        val src = IntArray(px * px)
+        bmp.getPixels(src, 0, px, 0, 0, px, px)
+        for (i in src.indices) {
+            val w = white(src[i])
+            fun mix(from: Int) = (from + (255 - from) * w).toInt()
+            src[i] = AColor.argb(AColor.alpha(src[i]), mix(AColor.red(RED)), mix(AColor.green(RED)), mix(AColor.blue(RED)))
+        }
+        bmp.setPixels(src, 0, px, 0, 0, px, px)
+        return trim(bmp)
+    }
+
+    /** 1 pour un pixel blanc, 0 pour un pixel coloré, avec un bord adouci. */
+    private fun white(p: Int): Float {
+        val k = ((minOf(AColor.red(p), AColor.green(p), AColor.blue(p)) / 255f - 0.6f) / 0.3f).coerceIn(0f, 1f)
+        return k * k * (3f - 2f * k)
     }
 
     private fun fromNotification(c: Context, pkg: String): Pair<Bitmap, Rect>? {
@@ -109,7 +111,14 @@ object AppIcons {
         val cv = Canvas(bmp)
         val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { color = TILE }
         if (tile) cv.drawRoundRect(0f, 0f, px.toFloat(), px.toFloat(), px * 0.3f, px * 0.3f, p)
-        val glyph = fromResources(c, pkg) ?: fromNotification(c, pkg) ?: icon?.let { monochrome(it, px) ?: whiteParts(it, px) }
+        val main = CompatApps.main(pkg)
+        fun fromIcon() = icon?.let { monochrome(it, px) ?: whiteParts(it, px) }
+        val glyph = when {
+            main in twoTone -> icon?.let { redAndWhite(it, px) }
+            // Instagram : l'appareil photo de sa vraie icône, pas celui de la notification
+            main == "com.instagram.android" -> fromIcon()
+            else -> fromNotification(c, pkg) ?: fromIcon()
+        }
         if (glyph == null) {
             letter(cv, pkg, px)
             // Pas mise en cache si l'appli est absente : elle peut être installée plus tard
@@ -146,10 +155,6 @@ object AppIcons {
         icon.draw(Canvas(bmp))
         val src = IntArray(px * px)
         bmp.getPixels(src, 0, px, 0, 0, px, px)
-        fun white(p: Int): Float {
-            val k = ((minOf(AColor.red(p), AColor.green(p), AColor.blue(p)) / 255f - 0.6f) / 0.3f).coerceIn(0f, 1f)
-            return k * k * (3f - 2f * k)
-        }
         var seen = 0; var light = 0f
         for (p in src) if (AColor.alpha(p) > 128) { seen++; light += white(p) }
         if (seen == 0) return null
