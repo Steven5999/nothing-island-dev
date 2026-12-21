@@ -156,10 +156,19 @@ fun Modifier.bounceClick(onClick: () -> Unit): Modifier {
 }
 
 @Composable
-fun RoundBtn(icon: ImageVector, tint: Color = NRed, onClick: () -> Unit) = Box(
-    Modifier.size(44.dp).bounceClick(onClick).clip(CircleShape).background(Color(0xFF1C1C1C)),
-    contentAlignment = Alignment.Center,
-) { Icon(icon, null, tint = tint, modifier = Modifier.size(22.dp)) }
+fun RoundBtn(icon: ImageVector, tint: Color = NRed, onClick: () -> Unit) {
+    // Bouton gris animé : il s'enfonce en ressort, vire au rouge sombre et l'icône (surtout « play ») gonfle
+    val src = remember { MutableInteractionSource() }
+    val pressed by src.collectIsPressedAsState()
+    val sc by animateFloatAsState(if (pressed) 0.84f else 1f, spring(dampingRatio = 0.4f, stiffness = 520f), label = "rbScale")
+    val bgc by animateColorAsState(if (pressed) Color(0xFF3A1417) else Color(0xFF1C1C1C), tween(140), label = "rbBg")
+    val ic by animateFloatAsState(if (pressed) (if (icon == Icons.Rounded.PlayArrow) 1.35f else 1.15f) else 1f, spring(dampingRatio = 0.35f, stiffness = 600f), label = "rbIcon")
+    Box(
+        Modifier.size(44.dp).graphicsLayer { scaleX = sc; scaleY = sc }.clip(CircleShape).background(bgc)
+            .clickable(interactionSource = src, indication = null, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, null, tint = tint, modifier = Modifier.size(22.dp).graphicsLayer { scaleX = ic; scaleY = ic }) }
+}
 
 @Composable
 fun TitleDesc(title: String, desc: String, modifier: Modifier = Modifier) = Column(modifier) {
@@ -196,6 +205,7 @@ fun Integration.icon(): ImageVector = when (this) {
     Integration.MESSAGES -> Icons.Rounded.Message
     Integration.REMINDERS -> Icons.Rounded.Event
     Integration.DELIVERY -> Icons.Rounded.DeliveryDining
+    Integration.CODES -> Icons.Rounded.VpnKey
 }
 
 // ───────── Tests ─────────
@@ -249,13 +259,18 @@ fun testIntegration(ctx: Context, i: Integration) = whenIslandReady(ctx) {
     }
     val card = when (i) {
         Integration.MESSAGES -> CardData("Léa", "MESSAGE", "WHATSAPP", GlyphView.DOT, compact = "Léa", body = "On se retrouve à 19h devant le cinéma ?")
-        Integration.REMINDERS -> CardData("Réunion d'équipe", "RAPPEL", "DANS 10 MIN", GlyphView.HOURGLASS, compact = "Réunion", body = "Salle 3 · 14:30")
-        Integration.DELIVERY -> CardData("Ton livreur arrive", "LIVRAISON", "UBER EATS", GlyphView.BOLT, compact = "4 MIN", body = "Arrivée estimée dans 4 minutes")
-        Integration.CLOCK, Integration.GRAVL -> CardData("00:45", "TEMPS DE REPOS", "EXEMPLE", GlyphView.HOURGLASS, compact = "00:45")
-        Integration.FLASHLIGHT -> CardData("LAMPE TORCHE", "70 % INTENSITÉ", null, GlyphView.POWER, compact = "ON", level = 0.7f, onLevel = {}, action = {}, levelSuffix = "INTENSITÉ")
+        Integration.REMINDERS -> CardData("Réunion d'équipe", "RAPPEL", "DANS 10 MIN", GlyphView.BELL, compact = "Réunion", body = "Salle 3 · 14:30")
+        Integration.DELIVERY -> CardData("Ton livreur arrive", "LIVRAISON", "UBER EATS", GlyphView.PARCEL, compact = "4 MIN", body = "Arrivée estimée dans 4 minutes")
+        Integration.CLOCK -> CardData("00:45", "MINUTEUR", "EXEMPLE", GlyphView.CLOCK, compact = "00:45")
+        Integration.GRAVL -> CardData("00:45", "TEMPS DE REPOS", "EXEMPLE", GlyphView.SPORT, compact = "00:45")
+        Integration.VOICE -> CardData("00:12", "ENREGISTREMENT", "EXEMPLE", GlyphView.MIC, compact = "00:12")
+        Integration.NAVIGATION -> CardData("250 m", "GOOGLE MAPS", "Tourne à droite", GlyphView.NAV, compact = "250 m")
+        Integration.CODES -> CardData("482 910", "CODE DE CONNEXION", "EXEMPLE", GlyphView.LOCK, compact = "482910", body = "Ton code de vérification est 482910. Ne le partage avec personne.",
+            buttons = listOf(LiveAction("COPIER") { Otp.copy(ctx, "482910") }), autoOpen = true)
+        Integration.FLASHLIGHT -> CardData("LAMPE TORCHE", "70 % INTENSITÉ", null, GlyphView.TORCH, compact = "ON", level = 0.7f, onLevel = {}, action = {}, levelSuffix = "INTENSITÉ")
         Integration.CHARGING -> CardData("55 %", "EN CHARGE", "45 MIN RESTANTES", GlyphView.BOLT, compact = "55 %",
             stats = listOf("3,9 V", "24,0 W", "30,0 °C"), fill = 0.55f)
-        Integration.PROGRESS -> CardData("60 %", "TÉLÉCHARGEMENT", "EXEMPLE", GlyphView.BOLT, compact = "60 %")
+        Integration.PROGRESS -> CardData("60 %", "TÉLÉCHARGEMENT", "EXEMPLE", GlyphView.DOWNLOAD, compact = "60 %")
         else -> CardData(i.title.uppercase(), "EXEMPLE", null, GlyphView.DOT, compact = "EXEMPLE")
     }
     val art = if (i == Integration.MESSAGES) AppIcons.bitmap("com.whatsapp", 96) else null
@@ -619,6 +634,69 @@ fun MessagingAppsPanel(open: Boolean) {
     }
 }
 
+/** Animation en boucle de l'icône d'une intégration dans l'onglet Applications (navigation qui avance, horloge qui tourne…). */
+@Composable
+fun Modifier.integrationFx(i: Integration, on: Boolean): Modifier {
+    if (!on) return this
+    val tr = rememberInfiniteTransition(label = "intFx")
+    val t by tr.animateFloat(0f, 1f, infiniteRepeatable(tween(1800, easing = LinearEasing)), label = "t")
+    return this.graphicsLayer {
+        val s = Math.sin(2.0 * Math.PI * t).toFloat()
+        val half = 0.5f + 0.5f * s
+        val d = density
+        when (i) {
+            Integration.NAVIGATION -> translationY = -4f * d * half
+            Integration.CLOCK -> rotationZ = if (t > .8f) (t - .8f) / .2f * 360f else 0f
+            Integration.GRAVL -> rotationZ = -14f * s
+            Integration.SPORTS -> translationY = -4f * d * Math.abs(s)
+            Integration.MEDIA, Integration.VOICE -> { scaleX = 1f + .14f * half; scaleY = scaleX }
+            Integration.CHARGING, Integration.FLASHLIGHT -> alpha = .55f + .45f * half
+            Integration.PROGRESS -> translationY = 4f * d * half
+            Integration.DELIVERY -> translationX = 3f * d * s
+            Integration.CALLS -> rotationZ = if (t < .5f) 16f * s else 0f
+            Integration.REMINDERS -> rotationZ = if (t < .4f) 14f * s else 0f
+            Integration.CODES -> rotationZ = if (t < .5f) -18f * half else 0f
+            else -> translationY = -2f * d * half
+        }
+    }
+}
+
+/** Réglages du lecteur multimédia (roue de l'onglet Applications). */
+@Composable
+fun MediaPanel(open: Boolean) {
+    AnimatedVisibility(open, enter = expandVertically(tween(260)) + fadeIn(tween(200)), exit = shrinkVertically(tween(220)) + fadeOut(tween(120))) {
+        Column(Modifier.padding(bottom = 8.dp)) {
+            PrefSwitch("Couleurs dynamiques", "La carte musique prend la couleur de la pochette (sinon : noir et rouge Nothing)", "dynamic_color", Defaults.DYNAMIC_COLOR)
+            DotDivider()
+            PrefSwitch("Pochette qui tourne", "La pochette tourne comme un disque en lecture", "spin_art", true)
+            DotDivider()
+            StyleSlider("Réduction de la musique en pause", "media_collapse", 30, 5, 120, " s")
+            DotDivider()
+            ColorRow("Couleur du visualiseur audio", "c_eq", 0)
+            Hint("Sans choix, le visualiseur suit la pochette ou la couleur d'accent.")
+        }
+    }
+}
+
+/** Réglages des codes de connexion (roue de l'onglet Applications). */
+@Composable
+fun OtpPanel(open: Boolean) {
+    val ctx = LocalContext.current
+    var sec by remember { mutableIntStateOf(Prefs.int(ctx, Otp.KEY_SEC, 20)) }
+    AnimatedVisibility(open, enter = expandVertically(tween(260)) + fadeIn(tween(200)), exit = shrinkVertically(tween(220)) + fadeOut(tween(120))) {
+        Column(Modifier.padding(bottom = 8.dp)) {
+            PrefSwitch("Copier automatiquement", "Le code est copié dans le presse-papiers dès qu'il arrive", Otp.KEY_COPY, false)
+            DotDivider()
+            PrefSwitch("Ouvrir la carte tout seul", "Sinon seule l'icône apparaît dans la capsule", Otp.KEY_AUTO_OPEN, true)
+            Text("Durée d'affichage", color = NWhite, fontSize = 16.sp, modifier = Modifier.padding(top = 10.dp, bottom = 10.dp))
+            Segmented(Otp.SEC_CHOICES.map { "$it s" }, Otp.SEC_CHOICES.indexOf(sec).coerceAtLeast(0)) {
+                sec = Otp.SEC_CHOICES[it]; Prefs.putInt(ctx, Otp.KEY_SEC, sec)
+            }
+            Hint("Island détecte les codes à 4–8 chiffres dans les SMS et notifications qui parlent de code, vérification ou connexion. Touche la roue puis ▶ pour tester.")
+        }
+    }
+}
+
 /** Réglages Amazon (catégorie Trajets et livraisons) : lier l'appli, seuil d'arrêts, test. */
 @Composable
 fun AmazonPanel(open: Boolean) {
@@ -663,6 +741,8 @@ fun IntegrationsScreen() {
     var order by remember { mutableStateOf(Prefs.order(ctx)) }
     var msgOpen by remember { mutableStateOf(false) }
     var amzOpen by remember { mutableStateOf(false) }
+    var mediaOpen by remember { mutableStateOf(false) }
+    var otpOpen by remember { mutableStateOf(false) }
 
     fun move(i: Int, dir: Int) {
         val j = i + dir
@@ -691,7 +771,7 @@ fun IntegrationsScreen() {
                     val dimA by animateFloatAsState(if (on) 1f else 0.4f, tween(250), label = "dim")
                     Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(44.dp).graphicsLayer { alpha = dimA }.clip(RoundedCornerShape(14.dp)).background(Color(0xFF1C1C1C)), contentAlignment = Alignment.Center) {
-                            Icon(i.icon(), null, tint = if (on) NRed else NWhite)
+                            Icon(i.icon(), null, tint = if (on) NRed else NWhite, modifier = Modifier.integrationFx(i, on))
                         }
                         Spacer(Modifier.width(12.dp))
                         TitleDesc(i.title, i.desc, Modifier.weight(1f).graphicsLayer { alpha = dimA })
@@ -699,8 +779,11 @@ fun IntegrationsScreen() {
                             RoundBtn(Icons.Rounded.Settings, if (msgOpen) NWhite else NRed) { msgOpen = !msgOpen }
                             Spacer(Modifier.width(6.dp))
                         }
-                        if (i == Integration.DELIVERY) {
-                            RoundBtn(Icons.Rounded.Settings, if (amzOpen) NWhite else NRed) { amzOpen = !amzOpen }
+                        if (i == Integration.DELIVERY || i == Integration.MEDIA || i == Integration.CODES) {
+                            val opened = when (i) { Integration.DELIVERY -> amzOpen; Integration.MEDIA -> mediaOpen; else -> otpOpen }
+                            RoundBtn(Icons.Rounded.Settings, if (opened) NWhite else NRed) {
+                                when (i) { Integration.DELIVERY -> amzOpen = !amzOpen; Integration.MEDIA -> mediaOpen = !mediaOpen; else -> otpOpen = !otpOpen }
+                            }
                             Spacer(Modifier.width(6.dp))
                         }
                         RoundBtn(Icons.Rounded.PlayArrow) { testIntegration(ctx, i) }
@@ -715,6 +798,8 @@ fun IntegrationsScreen() {
                     }
                     if (i == Integration.MESSAGES) MessagingAppsPanel(msgOpen)
                     if (i == Integration.DELIVERY) AmazonPanel(amzOpen)
+                    if (i == Integration.MEDIA) MediaPanel(mediaOpen)
+                    if (i == Integration.CODES) OtpPanel(otpOpen)
                     if (idx < order.lastIndex) DotDivider()
                 }
             }

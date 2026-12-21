@@ -266,6 +266,8 @@ fun AnimPreview(
     val emph = remember { CubicBezierEasing(0.2f, 0f, 0f, 1f) }
     val exitE = remember { CubicBezierEasing(0.4f, 0f, 0.2f, 1f) }
     val robot = remember { CubicBezierEasing(0.7f, 0f, 0.3f, 1f) }
+    val fluid = remember { CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f) }
+    val soft = remember { CubicBezierEasing(0.45f, 0f, 0.15f, 1f) }
     // Même courbe d'expansion que IslandOverlay.expandInterp()
     val springDecay = when (bounce) { 1 -> 6.5; 2 -> 4.5; else -> 3.0 }
     val springEase: (Float) -> Float = { t ->
@@ -274,6 +276,15 @@ fun AnimPreview(
     val easeIn: (Float) -> Float = when {
         reduce || bounce == 0 -> { t -> emph.transform(t) }
         style == 1 -> { t -> robot.transform(t) }
+        style == 2 -> { t -> fluid.transform(t) }
+        style == 3 -> { t ->
+            // Même courbe que BounceInterpolator
+            fun b(x: Float) = x * x * 8f
+            val u = t * 1.1226f
+            when { u < 0.3535f -> b(u); u < 0.7408f -> b(u - 0.54719f) + 0.7f; u < 0.9644f -> b(u - 0.8526f) + 0.9f; else -> b(u - 1.0435f) + 0.95f }.coerceAtMost(1f)
+        }
+        style == 4 -> { t -> val k = when (bounce) { 1 -> 2.0f; 2 -> 2.8f; else -> 3.6f }; val x = t - 1f; x * x * ((k + 1f) * x + k) + 1f }
+        style == 5 -> { t -> soft.transform(t) }
         else -> springEase
     }
     fun prog(r: Float, lag: Float, ease: (Float) -> Float) = ease(((r - lag) / (1f - lag)).coerceIn(0f, 1f))
@@ -493,7 +504,25 @@ fun AnimationsScreen(onBack: () -> Unit) {
             SectionTitle("État de l'aperçu")
             Segmented(listOf("Réduite", "Mini"), if (mini) 1 else 0) { mini = it == 1 }
             key(tick) {
-                PrefSegmented("Style d'animation d'expansion", listOf("Comme un fruit", "Comme un robot"), "anim_style", 0, tick) { style = it }
+                SectionTitle("Style d'animation d'expansion")
+                NCard {
+                    val styles = listOf(
+                        "Comme un fruit" to "Ressort souple, le rebond se règle ci-dessous",
+                        "Comme un robot" to "Mécanique, rapide, sans rebond",
+                        "Fluide" to "Glisse vite puis se pose tout doucement",
+                        "Rebond" to "Retombe en rebondissant comme une balle",
+                        "Élastique" to "Dépasse la taille finale puis revient",
+                        "Souple" to "Départ et arrivée très doux",
+                    )
+                    styles.forEachIndexed { idx, (name, desc) ->
+                        Row(Modifier.fillMaxWidth().bounceClick { style = idx; Prefs.putInt(ctx, "anim_style", idx); trigger++ }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            TitleDesc(name, desc, Modifier.weight(1f))
+                            Box(Modifier.size(18.dp).clip(CircleShape).background(if (style == idx) NRed else NLine))
+                        }
+                        if (idx < styles.lastIndex) DotDivider()
+                    }
+                }
+                Hint("Avec « Intensité du rebond : Aucun », tous les styles sont lissés sans rebond.")
                 PrefSegmented("Intensité du rebond", listOf("Aucun", "Normal", "Élevé", "Max"), "bounce", 1, tick) { bounce = it }
                 SectionTitle("Durée de l'animation")
                 NCard {
@@ -508,11 +537,13 @@ fun AnimationsScreen(onBack: () -> Unit) {
                 NCard {
                     PrefToggle("Effet au toucher", "La capsule s'enfonce puis rebondit quand tu appuies dessus", "press_fx", true, tick) { press = it }
                     DotDivider()
+                    PrefToggle("Cercle autour de la caméra", "Un arc tourne autour de la caméra quand la carte est ouverte", "cam_ring", true, tick)
+                    DotDivider()
                     PrefToggle("Réduire les animations", "Plus court, sans rebond ni effets. Utile si le mouvement gêne.", "reduce_anim", false, tick) { reduce = it }
                 }
             }
             ResetButton {
-                resetPrefs(ctx, listOf("anim_ms", "bounce", "anim_style", "reduce_anim", "fx_level", "press_fx"))
+                resetPrefs(ctx, listOf("anim_ms", "bounce", "anim_style", "reduce_anim", "fx_level", "press_fx", "cam_ring"))
                 ms = 380; style = 0; bounce = 1; fx = 1; reduce = false; press = true; tick++
             }
         }
@@ -620,6 +651,8 @@ fun AppearanceScreen(onBack: () -> Unit) {
                 NCard {
                     PrefToggle("Island au repos", "Petite pilule toujours visible autour de la caméra", "idle_pill", true, tick)
                     DotDivider()
+                    PrefToggle("Texte dans la capsule", "Affiche le minuteur, la distance ou le nom à côté de l'icône. Désactivé : icône seule.", "cap_text", false, tick)
+                    DotDivider()
                     PrefToggle("Masquer en paysage", "Cache Island pendant une vidéo en plein écran", "hide_landscape", true, tick)
                     DotDivider()
                     PrefSlider("Échelle", "size_pct", Defaults.SIZE_PCT, 60, 140, " %", step = 5, resetLabel = "Réinitialiser", tick = tick) { scale = it }
@@ -664,7 +697,7 @@ fun AppearanceScreen(onBack: () -> Unit) {
                 }
             }
             ResetButton("Réinitialiser l'apparence") {
-                resetPrefs(ctx, listOf("idle_shape", "idle_pill", "hide_landscape", "size_pct", "gap_adj", "corner_dp", "outline_w", "c_bg", "c_text", "c_accent", "c_outline", "glow", "c_glow", "c_eq", "dynamic_color", "spin_art", "burnin", "media_collapse")); tick++
+                resetPrefs(ctx, listOf("idle_shape", "idle_pill", "cap_text", "hide_landscape", "size_pct", "gap_adj", "corner_dp", "outline_w", "c_bg", "c_text", "c_accent", "c_outline", "glow", "c_glow", "c_eq", "dynamic_color", "spin_art", "burnin", "media_collapse")); tick++
             }
         }
     }

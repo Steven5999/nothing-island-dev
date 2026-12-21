@@ -105,6 +105,8 @@ class IslandNotificationListener : NotificationListenerService() {
         val summary = n.flags and Notification.FLAG_GROUP_SUMMARY != 0
         return when {
             n.category == Notification.CATEGORY_CALL -> Integration.CALLS
+            // Codes de connexion (Applications > Codes de connexion)
+            Prefs.integrationOn(this, Integration.CODES) && Otp.extract(n) != null -> Integration.CODES
             // Amazon (lié dans Applications > Trajets et livraisons) : seules les notifications de livraison passent
             Amazon.isAmazon(pkg) -> if (Prefs.bool(this, Amazon.KEY_ON, false) && Amazon.isDelivery(sbn)) Integration.DELIVERY else null
             // Appli de messagerie désactivée dans l'onglet Applications : ses messages n'apparaissent pas dans Island
@@ -150,7 +152,7 @@ class IslandNotificationListener : NotificationListenerService() {
         if (before != null && before != i && keyInt.values.count { it == before } <= 1) clearInt(before)
         keyInt[sbn.key] = i
         // Au (re)démarrage du service, on ne ressort pas d'anciens messages ou rappels
-        if ((i == Integration.MESSAGES || i == Integration.REMINDERS) && System.currentTimeMillis() - sbn.postTime > 15_000) return
+        if ((i == Integration.MESSAGES || i == Integration.REMINDERS || i == Integration.CODES) && System.currentTimeMillis() - sbn.postTime > 15_000) return
         val n = sbn.notification
         val ex = n.extras
         val title = ex.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: sbn.packageName
@@ -171,12 +173,13 @@ class IslandNotificationListener : NotificationListenerService() {
                 CardData(title.take(40), sub, app, GlyphView.PHONE, compact = title.take(12),
                     buttons = acts, stayOpen = true, ring = incoming)
             Integration.MESSAGES ->
-                CardData(title, "MESSAGE", app, GlyphView.DOT, compact = title.take(12), body = text)
+                CardData(title, "MESSAGE", app, GlyphView.DOT, compact = title.take(12), body = ex.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString() ?: text)
+            Integration.CODES -> Otp.card(this, title, text, app, Otp.extract(n) ?: "")
             Integration.REMINDERS ->
-                CardData(title, "RAPPEL", app, GlyphView.HOURGLASS, compact = title.take(12), body = text)
+                CardData(title, "RAPPEL", app, GlyphView.BELL, compact = title.take(12), body = text)
             Integration.DELIVERY ->
                 if (Amazon.isAmazon(sbn.packageName)) Amazon.card(this, title, text, Amazon.stops(sbn))
-                else CardData(title, "EN COURS", app, GlyphView.BOLT, compact = title.take(12), body = text)
+                else CardData(title, "EN COURS", app, GlyphView.PARCEL, compact = title.take(12), body = text)
             Integration.NAVIGATION -> {
                 // Maps et Waze n'ont pas le même format : on rassemble tous les champs texte de la notification
                 val sub2 = ex.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()
@@ -194,17 +197,18 @@ class IslandNotificationListener : NotificationListenerService() {
                 )
             }
             Integration.CLOCK, Integration.GRAVL ->
-                CardData(text ?: title, title, null, GlyphView.HOURGLASS, compact = text ?: title.take(10))
+                CardData(text ?: title, title, null, if (i == Integration.CLOCK) GlyphView.CLOCK else GlyphView.SPORT, compact = text ?: title.take(10))
             Integration.PROGRESS ->
-                CardData(pct?.let { "$it %" } ?: title, title, text, GlyphView.BOLT, compact = pct?.let { "$it %" } ?: title.take(10))
+                CardData(pct?.let { "$it %" } ?: title, title, text, GlyphView.DOWNLOAD, compact = pct?.let { "$it %" } ?: title.take(10))
             else ->
-                CardData(title, i.title.uppercase(), text, GlyphView.DOT, compact = title.take(12))
+                CardData(title, i.title.uppercase(), text, if (i == Integration.VOICE) GlyphView.MIC else GlyphView.DOT, compact = title.take(12))
         }
         // Messages et rappels s'effacent seuls ; appels et trajets restent tant que la notification existe
         val ttl = when (i) {
             Integration.MESSAGES -> 8000L; Integration.REMINDERS -> 10000L
             // Une notification Amazon n'est pas permanente : la carte se replie seule au bout de 15 s
             Integration.DELIVERY -> if (Amazon.isAmazon(sbn.packageName)) 15000L else 0L
+            Integration.CODES -> Prefs.int(this, Otp.KEY_SEC, 20) * 1000L
             else -> 0L
         }
         if (i in streaming) {

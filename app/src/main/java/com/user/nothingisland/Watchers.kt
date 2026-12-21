@@ -202,7 +202,7 @@ class Watchers(private val ctx: Context) {
         }
         val max = maxLvl
         val card = CardData(
-            "LAMPE TORCHE", if (max > 1) "${curLvl * 100 / max} % INTENSITÉ" else "ALLUMÉE", null, GlyphView.POWER,
+            "LAMPE TORCHE", if (max > 1) "${curLvl * 100 / max} % INTENSITÉ" else "ALLUMÉE", null, GlyphView.TORCH,
             compact = "ON",
             level = if (max > 1) curLvl / max.toFloat() else -1f,
             levelSuffix = if (max > 1) "INTENSITÉ" else null,

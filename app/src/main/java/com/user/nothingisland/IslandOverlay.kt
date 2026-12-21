@@ -109,7 +109,7 @@ class GlyphView(ctx: Context, var kind: Int) : View(ctx) {
         const val BLUETOOTH = 13; const val PLANE = 14; const val HOTSPOT = 15; const val SHIELD = 16; const val MOON = 17
         const val SUN = 18; const val CONTRAST = 19; const val ROTATE = 20; const val BELL = 21; const val USB = 22
         const val CHECK = 23; const val CROSS = 24; const val VIBRATE = 25; const val PHONE = 26; const val NAV = 27
-        const val PARCEL = 28
+        const val PARCEL = 28; const val SPORT = 29; const val TORCH = 30; const val DOWNLOAD = 31; const val CLOCK = 32; const val MIC = 33
 
         /** Couleur d'une batterie selon son niveau : rouge quand elle est faible, vert quand elle est bien remplie. */
         fun batteryColor(level: Float): Int =
@@ -139,7 +139,23 @@ class GlyphView(ctx: Context, var kind: Int) : View(ctx) {
     var open = 0f
     /** Batterie : niveau affiché (0..1), la couleur du remplissage suit le niveau. -1 = pastille fixe. */
     var level = -1f
+    /** Batterie faible : le remplissage clignote. */
+    var pulse = false
+    /** Temps de l'animation continue (0..1, boucle). */
+    private var t = 0f
+    private var idleAnim: ValueAnimator? = null
     private var fxAnim: ValueAnimator? = null
+
+    /** Animation continue propre à chaque icône (navigation qui avance, horloge qui tourne, lampe qui clignote…). */
+    fun idle(on: Boolean) {
+        if (!on) { idleAnim?.cancel(); idleAnim = null; t = 0f; invalidate(); return }
+        if (idleAnim != null) return
+        idleAnim = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 1600; repeatCount = ValueAnimator.INFINITE; interpolator = LinearInterpolator()
+            addUpdateListener { t = it.animatedValue as Float; invalidate() }
+            start()
+        }
+    }
 
     /** Le cadenas s'ouvre : l'anse se soulève et pivote. */
     fun animateOpen(animate: Boolean, delayMs: Long = 220L) {
@@ -165,20 +181,75 @@ class GlyphView(ctx: Context, var kind: Int) : View(ctx) {
         }
     }
 
-    fun clearFx() { fxAnim?.cancel(); fxAnim = null; open = 0f; level = -1f }
+    fun clearFx() { fxAnim?.cancel(); fxAnim = null; open = 0f; level = -1f; pulse = false; idle(false) }
 
-    override fun onDetachedFromWindow() { fxAnim?.cancel(); fxAnim = null; super.onDetachedFromWindow() }
+    override fun onDetachedFromWindow() { fxAnim?.cancel(); fxAnim = null; idleAnim?.cancel(); idleAnim = null; super.onDetachedFromWindow() }
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val strokeP = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
     private val path = Path()
     private val rect = RectF()
 
+    /** Icône en matrice de points (style Nothing) : blanc devient le rouge d'accent, les couleurs d'état restent. */
+    var dotted = false
+    private var dotBmp: Bitmap? = null
+    private var dotCv: Canvas? = null
+    private var dotN = 0
+    private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+
     override fun onDraw(c: Canvas) {
         image?.let { c.drawBitmap(it, null, android.graphics.Rect(0, 0, width, height), android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)); return }
-        val w = width.toFloat(); val h = height.toFloat()
+        if (dotted && width > 0 && height > 0) drawDots(c) else drawVector(c, width.toFloat(), height.toFloat())
+    }
+
+    /** Dessine le glyphe dans un petit bitmap, puis le restitue point par point. */
+    private fun drawDots(c: Canvas) {
+        val dens = resources.displayMetrics.density
+        val side = minOf(width, height).toFloat()
+        val n = (side / (1.9f * dens)).toInt().coerceIn(9, 15)
+        val ss = 6; val px = n * ss
+        if (dotBmp == null || dotN != n) { dotBmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888); dotCv = Canvas(dotBmp!!); dotN = n }
+        val bmp = dotBmp!!
+        bmp.eraseColor(Color.TRANSPARENT)
+        drawVector(dotCv!!, px.toFloat(), px.toFloat())
+        val pix = IntArray(px * px); bmp.getPixels(pix, 0, px, 0, 0, px, px)
+        val cell = side / n
+        val ox = (width - cell * n) / 2f; val oy = (height - cell * n) / 2f
+        val base = Prefs.int(context, "c_accent", 0xFFD71921.toInt())
+        val tintRgb = tint and 0xFFFFFF
+        for (gy in 0 until n) for (gx in 0 until n) {
+            var sum = 0; var bestA = -1; var best = 0
+            for (dy in 0 until ss) for (dx in 0 until ss) {
+                val p = pix[(gy * ss + dy) * px + gx * ss + dx]; val a = p ushr 24
+                sum += a; if (a > bestA) { bestA = a; best = p }
+            }
+            val cov = sum / (ss * ss * 255f)
+            if (cov < 0.30f) continue
+            val rgb = best and 0xFFFFFF
+            dotPaint.color = when {
+                rgb != tintRgb -> 0xFF000000.toInt() or rgb
+                tintRgb == 0xFFFFFF -> base
+                else -> tint
+            }
+            dotPaint.alpha = (minOf(1f, cov * 1.6f) * 255).toInt()
+            c.drawCircle(ox + gx * cell + cell / 2f, oy + gy * cell + cell / 2f, cell * 0.42f, dotPaint)
+        }
+    }
+
+    private fun drawVector(c: Canvas, w: Float, h: Float) {
         paint.color = tint; strokeP.color = tint; path.reset()
         val r = w * 0.03f
+        val running = idleAnim != null
+        val s2 = Math.sin(2.0 * Math.PI * t).toFloat()
+        val half = 0.5f + 0.5f * s2
+        c.save()
+        if (running) when (kind) {
+            NAV -> c.translate(0f, -h * .07f * half)
+            HOURGLASS -> c.rotate(if (t > .8f) (t - .8f) / .2f * 180f else 0f, w / 2f, h / 2f)
+            SPORT -> { c.translate(0f, -h * .05f * half); c.rotate(-10f * s2, w / 2f, h / 2f) }
+            BOLT, MIC -> { val k = 1f + .12f * half; c.scale(k, k, w / 2f, h / 2f) }
+            PARCEL -> c.translate(0f, -h * .07f * Math.abs(s2))
+        }
         when (kind) {
             PLAY -> { path.moveTo(w * .37f, h * .27f); path.lineTo(w * .37f, h * .73f); path.lineTo(w * .75f, h * .5f); path.close(); c.drawPath(path, paint) }
             PAUSE -> {
@@ -216,7 +287,8 @@ class GlyphView(ctx: Context, var kind: Int) : View(ctx) {
                 if (level < 0f) c.drawRoundRect(w * .22f, h * .38f, w * .40f, h * .62f, r, r, paint)
                 else {
                     val lv = level.coerceIn(0f, 1f)
-                    paint.color = batteryColor(lv)
+                    val al = if (pulse && running) (95 + 160 * half).toInt() else 255
+                    paint.color = ColorUtils.setAlphaComponent(batteryColor(lv), al)
                     c.drawRoundRect(w * .22f, h * .38f, w * (.22f + .48f * lv).coerceAtLeast(.28f), h * .62f, r, r, paint)
                     paint.color = tint
                 }
@@ -350,10 +422,54 @@ class GlyphView(ctx: Context, var kind: Int) : View(ctx) {
                 c.drawLine(w * .10f, h * .44f, w * .10f, h * .56f, strokeP); c.drawLine(w * .90f, h * .44f, w * .90f, h * .56f, strokeP)
             }
             NAV -> {
-                // Flèche de guidage (pointe vers le haut, creusée à la base)
-                path.moveTo(w * .50f, h * .14f); path.lineTo(w * .78f, h * .82f); path.lineTo(w * .50f, h * .64f)
-                path.lineTo(w * .22f, h * .82f); path.close()
+                // Épingle de localisation avec un trou au centre
+                val a = Path().apply {
+                    addCircle(w * .5f, h * .36f, w * .24f, Path.Direction.CW)
+                    moveTo(w * .29f, h * .48f); lineTo(w * .71f, h * .48f); lineTo(w * .5f, h * .90f); close()
+                }
+                val b = Path().apply { addCircle(w * .5f, h * .36f, w * .09f, Path.Direction.CW) }
+                a.op(b, Path.Op.DIFFERENCE); c.drawPath(a, paint)
+            }
+            SPORT -> {
+                // Haltère
+                strokeP.strokeWidth = w * .09f
+                c.drawLine(w * .28f, h * .5f, w * .72f, h * .5f, strokeP)
+                c.drawRoundRect(w * .12f, h * .30f, w * .24f, h * .70f, r, r, paint)
+                c.drawRoundRect(w * .76f, h * .30f, w * .88f, h * .70f, r, r, paint)
+                c.drawRoundRect(w * .24f, h * .38f, w * .32f, h * .62f, r, r, paint)
+                c.drawRoundRect(w * .68f, h * .38f, w * .76f, h * .62f, r, r, paint)
+            }
+            TORCH -> {
+                // Lampe torche : corps + rayons qui clignotent
+                path.moveTo(w * .34f, h * .42f); path.lineTo(w * .66f, h * .42f); path.lineTo(w * .60f, h * .90f); path.lineTo(w * .40f, h * .90f); path.close()
                 c.drawPath(path, paint)
+                c.drawRoundRect(w * .30f, h * .32f, w * .70f, h * .44f, r, r, paint)
+                strokeP.strokeWidth = w * .07f
+                strokeP.alpha = if (running) (110 + 145 * half).toInt() else 255
+                c.drawLine(w * .50f, h * .08f, w * .50f, h * .21f, strokeP)
+                c.drawLine(w * .25f, h * .14f, w * .32f, h * .25f, strokeP)
+                c.drawLine(w * .75f, h * .14f, w * .68f, h * .25f, strokeP)
+            }
+            DOWNLOAD -> {
+                strokeP.strokeWidth = w * .10f; strokeP.strokeJoin = Paint.Join.ROUND
+                val dy = if (running) h * .08f * half else 0f
+                c.drawLine(w * .5f, h * .16f + dy, w * .5f, h * .60f + dy, strokeP)
+                path.moveTo(w * .28f, h * .42f + dy); path.lineTo(w * .5f, h * .64f + dy); path.lineTo(w * .72f, h * .42f + dy)
+                c.drawPath(path, strokeP)
+                c.drawLine(w * .22f, h * .86f, w * .78f, h * .86f, strokeP)
+            }
+            CLOCK -> {
+                strokeP.strokeWidth = w * .08f
+                c.drawCircle(w * .5f, h * .5f, w * .36f, strokeP)
+                val ang = if (running) t * 360f else 0f
+                c.save(); c.rotate(ang, w * .5f, h * .5f); c.drawLine(w * .5f, h * .5f, w * .5f, h * .24f, strokeP); c.restore()
+                c.save(); c.rotate(ang / 12f + 90f, w * .5f, h * .5f); c.drawLine(w * .5f, h * .5f, w * .5f, h * .34f, strokeP); c.restore()
+            }
+            MIC -> {
+                strokeP.strokeWidth = w * .08f
+                c.drawRoundRect(w * .38f, h * .12f, w * .62f, h * .56f, w * .12f, w * .12f, paint)
+                rect.set(w * .26f, h * .30f, w * .74f, h * .70f); c.drawArc(rect, 0f, 180f, false, strokeP)
+                c.drawLine(w * .5f, h * .70f, w * .5f, h * .86f, strokeP); c.drawLine(w * .36f, h * .86f, w * .64f, h * .86f, strokeP)
             }
             PHONE -> {
                 strokeP.strokeWidth = w * .22f
@@ -366,6 +482,7 @@ class GlyphView(ctx: Context, var kind: Int) : View(ctx) {
                 c.drawRoundRect(w * .29f, h * .30f, w * .36f, h * .70f, r, r, paint)
             }
         }
+        c.restore()
     }
 }
 
@@ -517,6 +634,39 @@ class NSliderView(ctx: Context) : View(ctx) {
 }
 
 /** Viseur de centrage : disque gris cerclé + rond rouge. Le rouge doit disparaître derrière le trou de la caméra. */
+/** Arc qui tourne autour de la caméra quand la carte est ouverte. */
+class CamRingView(ctx: Context) : View(ctx) {
+    var color = 0xFFD71921.toInt()
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
+    private var angle = 0f
+    private var anim: ValueAnimator? = null
+
+    fun spin(on: Boolean) {
+        if (!on) { anim?.cancel(); anim = null; visibility = GONE; return }
+        visibility = VISIBLE
+        if (anim != null) return
+        anim = ValueAnimator.ofFloat(0f, 360f).apply {
+            duration = 1500; repeatCount = ValueAnimator.INFINITE; interpolator = LinearInterpolator()
+            addUpdateListener { angle = it.animatedValue as Float; invalidate() }
+            start()
+        }
+    }
+
+    override fun onDetachedFromWindow() { anim?.cancel(); anim = null; super.onDetachedFromWindow() }
+
+    override fun onDraw(c: Canvas) {
+        val d = resources.displayMetrics.density
+        val sw = d * 1.8f
+        val r = minOf(width, height) / 2f - sw
+        val cx = width / 2f; val cy = height / 2f
+        p.strokeWidth = sw
+        p.shader = SweepGradient(cx, cy, intArrayOf(0x00000000, color, 0x00000000), floatArrayOf(0f, 0.28f, 0.3f))
+        c.save(); c.rotate(angle, cx, cy)
+        c.drawArc(RectF(cx - r, cy - r, cx + r, cy + r), 0f, 360f, false, p)
+        c.restore()
+    }
+}
+
 class ReticleView(ctx: Context) : View(ctx) {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     override fun onDraw(c: Canvas) {
@@ -758,6 +908,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         background = bg; clipToOutline = true; outlineProvider = ViewOutlineProvider.BACKGROUND
     }
     private val ring = ReticleView(ctx)
+    private val camRing = CamRingView(ctx).apply { visibility = View.GONE }
     @Volatile private var guideOn = false
 
     /** Affiche le viseur de centrage (uniquement pendant l'écran « Taille et position »). */
@@ -821,7 +972,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
     private val ticker = Runnable { updateMediaProgress() }
     private var inCard = false
     private var cardItem: LiveItem? = null
-    private val capIcon = GlyphView(ctx, GlyphView.DOT).apply { visibility = View.GONE }
+    private val capIcon = GlyphView(ctx, GlyphView.DOT).apply { visibility = View.GONE; dotted = true }
     /** Petite icône d'état à droite de la capsule (✓ activé, ✕ désactivé) à la place du texte. */
     private val stateIcon = GlyphView(ctx, GlyphView.CHECK).apply { visibility = View.GONE }
     private val cardArt = ImageView(ctx).apply {
@@ -845,10 +996,10 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
     }
     private val cStats = TextView(ctx).apply { typeface = font; textSize = 11f; setTextColor(0xB0FFFFFF.toInt()); gravity = Gravity.END; setLineSpacing(0f, 1.1f) }
     private val cBody = TextView(ctx).apply {
-        typeface = font; textSize = 12f; setTextColor(0xB0FFFFFF.toInt()); maxLines = 2
+        typeface = font; textSize = 12f; setTextColor(0xB0FFFFFF.toInt()); maxLines = 4
         ellipsize = TextUtils.TruncateAt.END; visibility = View.GONE
     }
-    private val cIcon = GlyphView(ctx, GlyphView.HOURGLASS)
+    private val cIcon = GlyphView(ctx, GlyphView.HOURGLASS).apply { dotted = true }
     private val cPower = glyphBtn(GlyphView.POWER, 0xFFD71921.toInt(), Color.WHITE)
     private val cSlider = NSliderView(ctx).apply { visibility = View.GONE }
     /** Boutons d'action de la carte (appel : Refuser / Répondre). */
@@ -953,6 +1104,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         pill.addView(content, FrameLayout.LayoutParams(mp, wc, Gravity.TOP))
         pill.addView(glow, FrameLayout.LayoutParams(mp, mp))
         pill.addView(ring, FrameLayout.LayoutParams(dp(26), dp(26), Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+        pill.addView(camRing, FrameLayout.LayoutParams(dp(30), dp(30), Gravity.TOP or Gravity.CENTER_HORIZONTAL))
         root.addView(pill, FrameLayout.LayoutParams(gapW + dp(40), topH))
         bg.cornerRadius = topH / 2f
         applyStyle()
@@ -1071,6 +1223,11 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         }
         ring.visibility = if (guideOn && !inCard) View.VISIBLE else View.GONE
         ring.requestLayout()
+        (camRing.layoutParams as FrameLayout.LayoutParams).let {
+            it.width = camD + dp(6); it.height = camD + dp(6); it.topMargin = ((topH - it.height) / 2).coerceAtLeast(0)
+        }
+        camRing.color = Prefs.int(ctx, "c_accent", 0xFFD71921.toInt())
+        camRing.requestLayout()
         topRow.requestLayout()
         if (attached) { applyOffsets(); runCatching { wm.updateViewLayout(root, params) }; render() }
         updateLimits()
@@ -1456,9 +1613,12 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
                 // Le cadenas s'ouvre
                 IslandEvent.DEVICE_UNLOCKED -> capIcon.animateOpen(!reduceAnim())
                 // Batterie faible : le remplissage descend et passe du vert au rouge
-                IslandEvent.LOW_BATTERY -> d?.filter { it.isDigit() }?.toIntOrNull()?.let { pct ->
-                    val to = (pct / 100f).coerceIn(0.02f, 1f)
-                    capIcon.animateLevel((to + 0.45f).coerceAtMost(1f), to, !reduceAnim())
+                IslandEvent.LOW_BATTERY -> {
+                    d?.filter { it.isDigit() }?.toIntOrNull()?.let { pct ->
+                        val to = (pct / 100f).coerceIn(0.02f, 1f)
+                        capIcon.animateLevel((to + 0.45f).coerceAtMost(1f), to, !reduceAnim())
+                    }
+                    capIcon.pulse = true; capIcon.idle(!reduceAnim())
                 }
                 else -> {}
             }
@@ -1517,6 +1677,10 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
                 cLabel.visibility = if (cd.label.isNullOrBlank()) View.GONE else View.VISIBLE
                 cSub.text = cd.sub ?: ""
                 cSub.visibility = if (cd.sub.isNullOrBlank()) View.GONE else View.VISIBLE
+                // Texte adaptatif : plus le message est long, plus la police et l'interligne se resserrent
+                val bl = cd.body?.length ?: 0
+                cBody.textSize = when { bl <= 60 -> 12f; bl <= 120 -> 11f; bl <= 200 -> 10f; else -> 9f }
+                cBody.maxLines = if (bl <= 60) 3 else 5
                 cBody.text = cd.body ?: ""
                 cBody.visibility = if (cd.body.isNullOrBlank()) View.GONE else View.VISIBLE
                 cStats.text = cd.stats.joinToString("\n")
@@ -1531,6 +1695,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
                     if (cardWasShown) cIcon.animateLevel(cd.fill, cd.fill, false) else cIcon.animateLevel(0f, cd.fill, !reduceAnim())
                 }
                 liquid.byLevel = charging
+                cIcon.idle(!reduceAnim())
                 cPower.visibility = if (cd.action != null) View.VISIBLE else View.GONE
                 (cPower.background as GradientDrawable).setColor(accent)
                 cSlider.visibility = if (cd.level >= 0f) View.VISIBLE else View.GONE
@@ -1545,8 +1710,10 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
                 if (item?.integration == Integration.CHARGING && cd.fill >= 0f) {
                     capIcon.kind = GlyphView.BATTERY; capIcon.animateLevel(0f, cd.fill, !reduceAnim())
                 }
+                capIcon.idle(!reduceAnim())
                 titleTv.visibility = View.GONE
-                setSub(cd.compact ?: cd.big)
+                // Capsule réduite : icône seule, sauf si « Texte dans la capsule » est activé
+                setSub(if (Prefs.bool(ctx, "cap_text", false)) cd.compact ?: cd.big else null)
             }
         } else if (item != null) {
             type(titleTv, item.title)
@@ -1576,6 +1743,8 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         cardPanel.visibility = if (showCard) View.VISIBLE else View.GONE
         if (showMedia && !mediaWasShown) staggerIn(listOf(mediaHeadRow, mediaHead, timesRow, ctrlRow))
         if (showCard && !cardWasShown) staggerIn(listOf(cHead, cRow, cBody, cSlider, cButtons))
+        // Carte ouverte : un arc tourne autour de la caméra
+        camRing.spin((showCard || showMedia) && expanded && Prefs.bool(ctx, "cam_ring", true) && !reduceAnim())
         if (!showCard) { bigTarget = ""; countAnim?.cancel(); countAnim = null }
         breathe(ev == null && item != null && dot.visibility == View.VISIBLE)
         below.visibility = if (showBar || showActions || showMedia || showCard) View.VISIBLE else View.GONE
@@ -1628,7 +1797,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         val fromY = params.y
         inCard = true
         topRow.visibility = View.GONE
-        ring.visibility = View.GONE
+        ring.visibility = View.GONE; camRing.spin(false)
         glow.setRunning(false)
         animator?.cancel()
         cancelRootAnim()
@@ -1895,7 +2064,11 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
     private fun setBig(text: String, animate: Boolean) {
         if (text == bigTarget) return
         bigTarget = text
-        cBig.textSize = when { text.length <= 6 -> 34f; text.length <= 9 -> 28f; text.length <= 12 -> 22f; else -> 17f }
+        cBig.textSize = when { text.length <= 6 -> 34f; text.length <= 9 -> 28f; text.length <= 12 -> 22f; text.length <= 18 -> 17f; else -> 14f }
+        val longText = text.length > 14
+        cBig.setHorizontallyScrolling(!longText)
+        cBig.maxLines = if (longText) 2 else 1
+        cBig.ellipsize = if (longText) TextUtils.TruncateAt.END else TextUtils.TruncateAt.MARQUEE
         countAnim?.cancel(); countAnim = null
         Scramble.reset(cBig)
         val m = Regex("^(\\d{1,3})(\\s?%.*)$").find(text)
@@ -1928,12 +2101,16 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         h.postDelayed({ glow.setRunning(idleMode && Prefs.bool(ctx, "glow", false)) }, 2600)
     }
 
-    /** Interpolateur d'expansion : « fruit » = ressort (rebond réglable), « robot » = mécanique, sans rebond. */
+    /** Interpolateur d'expansion : 0 fruit (ressort), 1 robot (mécanique), 2 fluide, 3 rebond, 4 élastique, 5 souple. */
     private fun expandInterp(): android.view.animation.Interpolator {
         val bounce = Prefs.int(ctx, "bounce", 1)
         return when {
             reduceAnim() || bounce == 0 -> PathInterpolator(0.2f, 0f, 0f, 1f)
             Prefs.int(ctx, "anim_style", 0) == 1 -> PathInterpolator(0.7f, 0f, 0.3f, 1f)
+            Prefs.int(ctx, "anim_style", 0) == 2 -> PathInterpolator(0.05f, 0.7f, 0.1f, 1f)
+            Prefs.int(ctx, "anim_style", 0) == 3 -> android.view.animation.BounceInterpolator()
+            Prefs.int(ctx, "anim_style", 0) == 4 -> OvershootInterpolator(when (bounce) { 1 -> 2.0f; 2 -> 2.8f; else -> 3.6f })
+            Prefs.int(ctx, "anim_style", 0) == 5 -> PathInterpolator(0.45f, 0f, 0.15f, 1f)
             else -> SpringInterp(when (bounce) { 1 -> 6.5; 2 -> 4.5; else -> 3.0 })
         }
     }

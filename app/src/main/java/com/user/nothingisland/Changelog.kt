@@ -66,6 +66,10 @@ private class News(val title: String, val desc: String, val visual: (@Composable
 
 private val NEWS: List<News> = listOf(
     News(
+        "Icônes en points, codes de connexion et nouveaux styles",
+        "Les icônes de l'île sont refaites en matrice de points rouges, avec une animation propre à chacune (navigation, horloge, sport, lampe torche, téléchargement, batterie faible qui clignote…). Nouvelles icônes pour le sport, la navigation, la lampe torche et les téléchargements. Lecteur multimédia : roue de réglages dans Applications. Nouvelle intégration « Codes de connexion » avec copie rapide et réglages. 6 styles d'animation d'expansion. Un arc tourne autour de la caméra quand la carte est ouverte. Capsule réduite sans texte (réglable). Textes de notification adaptés à leur longueur. Boutons gris animés, dont ▶. Logos Snapchat et TikTok refaits."
+    ),
+    News(
         "Cadenas, batterie et Amazon",
         "Le cadenas s'ouvre quand l'appareil est déverrouillé. La batterie passe du vert au rouge quand elle est faible, et du rouge au vert en charge selon le niveau. Amazon : dans Applications > Trajets et livraisons (icône réglages), lie l'appli, choisis à combien d'arrêts être prévenu et teste. Le visualiseur audio a maintenant sa couleur, à côté de « Lueur animée » (sans choix, il suit la pochette ou l'accent).",
     ),
