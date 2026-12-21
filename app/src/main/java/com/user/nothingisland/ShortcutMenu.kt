@@ -78,7 +78,7 @@ class ShortcutMenu(private val ctx: Context, private val wm: WindowManager) {
         gravity = Gravity.CENTER_HORIZONTAL
         setPadding(0, 0, 0, dp(6))
         val circle = FrameLayout(ctx).apply {
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xFF1C1C1C.toInt()) }
+            background = GradientDrawable().apply { cornerRadius = dp(15).toFloat(); setColor(0xFF1E1E1E.toInt()) }
             addView(ImageView(ctx).apply { setImageBitmap(Shortcuts.icon(ctx, id, dp(26))) }, FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER))
         }
         addView(circle, LinearLayout.LayoutParams(dp(48), dp(48)))

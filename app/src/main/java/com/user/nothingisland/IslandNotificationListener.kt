@@ -177,6 +177,7 @@ class IslandNotificationListener : NotificationListenerService() {
 
     private fun handle(sbn: StatusBarNotification, removed: Boolean) {
         if (sbn.packageName == packageName) return
+        if (!removed && sbn.packageName in CompatApps.pkgs) AppIcons.learn(this, sbn.packageName, sbn.notification)
         if (removed) {
             // On se fie à ce qui était affiché pour cette notification, pas à ses drapeaux au moment du retrait
             val i = keyInt.remove(sbn.key) ?: integrationFor(sbn) ?: return

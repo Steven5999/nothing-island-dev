@@ -1,6 +1,10 @@
 package com.user.nothingisland
 
+import android.app.Notification
 import android.content.Context
+import android.graphics.BitmapFactory
+import android.graphics.PorterDuff
+import java.io.File
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -33,33 +37,66 @@ object AppIcons {
     private const val GLYPH = 0.6f
     private val cache = HashMap<String, Bitmap>()
 
+    private fun notifFile(c: Context, pkg: String) = File(c.filesDir, "notif_$pkg.png")
+
+    /**
+     * Garde l'icône de notification de l'appli : c'est son logo en silhouette, dessiné par son éditeur,
+     * bien plus net que ce qu'on peut extraire de son icône.
+     */
     @Synchronized
-    fun bitmap(c: Context, pkg: String, px: Int): Bitmap {
-        cache["$pkg@$px"]?.let { return it }
+    fun learn(c: Context, pkg: String, n: Notification) {
+        // Les variantes (ex. Threads) ont leur propre logo : on ne retient que celui de l'appli principale
+        if (pkg != CompatApps.main(pkg) || notifFile(c, pkg).exists()) return
+        runCatching {
+            val d = n.smallIcon?.loadDrawable(c) ?: return
+            val bmp = Bitmap.createBitmap(192, 192, Bitmap.Config.ARGB_8888)
+            d.setBounds(0, 0, 192, 192)
+            d.draw(Canvas(bmp))
+            notifFile(c, pkg).outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            cache.keys.removeAll { it.startsWith("$pkg@") }
+        }
+    }
+
+    private fun fromNotification(c: Context, pkg: String): Pair<Bitmap, Rect>? {
+        val file = notifFile(c, CompatApps.main(pkg))
+        if (!file.exists()) return null
+        val bmp = BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inMutable = true }) ?: return null
+        Canvas(bmp).drawColor(RED, PorterDuff.Mode.SRC_IN)
+        val (_, box) = trim(bmp) ?: return null
+        // Un carré plein n'est pas une silhouette : on passe à la méthode suivante
+        var solid = 0
+        for (y in box.top until box.bottom) for (x in box.left until box.right) if (AColor.alpha(bmp.getPixel(x, y)) > 128) solid++
+        return if (solid > box.width() * box.height() * 0.92f) null else bmp to box
+    }
+
+    /** [tile] : avec la tuile sombre derrière, ou le pictogramme seul (menu rapide, qui a déjà sa tuile). */
+    @Synchronized
+    fun bitmap(c: Context, pkg: String, px: Int, tile: Boolean = true): Bitmap {
+        cache["$pkg@$px@$tile"]?.let { return it }
         val icon = listOf(pkg, CompatApps.main(pkg)).firstNotNullOfOrNull {
             runCatching { c.packageManager.getApplicationIcon(it) }.getOrNull()
         }
         val bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
         val cv = Canvas(bmp)
         val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { color = TILE }
-        cv.drawRoundRect(0f, 0f, px.toFloat(), px.toFloat(), px * 0.3f, px * 0.3f, p)
-        val glyph = icon?.let { monochrome(it, px) ?: whiteParts(it, px) }
+        if (tile) cv.drawRoundRect(0f, 0f, px.toFloat(), px.toFloat(), px * 0.3f, px * 0.3f, p)
+        val glyph = fromNotification(c, pkg) ?: icon?.let { monochrome(it, px) ?: whiteParts(it, px) }
         if (glyph == null) {
             letter(cv, pkg, px)
             // Pas mise en cache si l'appli est absente : elle peut être installée plus tard
             if (icon == null) return bmp
         } else {
             val (src, box) = glyph
-            val k = px * GLYPH / maxOf(box.width(), box.height())
+            val k = px * (if (tile) GLYPH else 1f) / maxOf(box.width(), box.height())
             val w = box.width() * k; val h = box.height() * k
             cv.drawBitmap(src, box, RectF((px - w) / 2f, (px - h) / 2f, (px + w) / 2f, (px + h) / 2f), p)
         }
-        cache["$pkg@$px"] = bmp
+        cache["$pkg@$px@$tile"] = bmp
         return bmp
     }
 
     /** Icône monochrome fournie par l'appli (Android 13 et plus), peinte en rouge. */
-    private fun monochrome(icon: Drawable, px: Int): Pair<Bitmap, Rect>? {
+    fun monochrome(icon: Drawable, px: Int): Pair<Bitmap, Rect>? {
         if (Build.VERSION.SDK_INT < 33) return null
         val mono = (icon as? AdaptiveIconDrawable)?.monochrome?.mutate() ?: return null
         val bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)

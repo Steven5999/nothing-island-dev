@@ -6,13 +6,30 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.graphics.Typeface
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
 import android.widget.Toast
-import android.graphics.Color as AColor
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.FlashlightOn
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.Screenshot
+import androidx.compose.material.icons.rounded.SmartButton
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.asAndroidPath
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.graphics.vector.VectorGroup
+import androidx.compose.ui.graphics.vector.VectorPath
 
 /** Raccourcis du menu « appui long ». Un identifiant est soit une action ci-dessous, soit « app:paquet ». */
 object Shortcuts {
@@ -78,43 +95,66 @@ object Shortcuts {
         }
     }
 
-    private val grids = mapOf(
-        "torch" to listOf("rrrrrrr..", ".#####...", ".#####...", "..###....", "..#r#....", "..#r#....", "..###....", "..###....", "........."),
-        "shot" to listOf("###...###", "#.......#", "#.......#", ".........", "....r....", ".........", "#.......#", "#.......#", "###...###"),
-        "camera" to listOf(".........", "...###...", "#########", "#.......#", "#..rrr..#", "#..rrr..#", "#.......#", "#########", "........."),
-        "lock" to listOf("...###...", "..#...#..", "..#...#..", ".#######.", ".##.r.##.", ".##.r.##.", ".#######.", ".#######.", "........."),
-        "notifs" to listOf("....#....", "...###...", "..#...#..", "..#...#..", "..#...#..", ".#.....#.", "#########", ".........", "....r...."),
-        "quick" to listOf(".........", "##rr#####", "##rr#####", ".........", ".........", "#####rr##", "#####rr##", ".........", "........."),
-        "island" to listOf(".........", ".........", ".#######.", "####.####", "###.r.###", "####.####", ".#######.", ".........", "........."),
-        "open" to listOf(".........", "...rrrrr.", "......rr.", ".....r.r.", "#...r..r.", "#..r.....", "#.......#", "#.......#", "#########"),
-    )
+    private const val RED = 0xFFD71921.toInt()
+
+    private val vectors: Map<String, ImageVector> by lazy {
+        mapOf(
+            "torch" to Icons.Rounded.FlashlightOn, "shot" to Icons.Rounded.Screenshot,
+            "camera" to Icons.Rounded.PhotoCamera, "lock" to Icons.Rounded.Lock,
+            "notifs" to Icons.Rounded.Notifications, "quick" to Icons.Rounded.Tune,
+            "island" to Icons.Rounded.SmartButton, "open" to Icons.AutoMirrored.Rounded.OpenInNew,
+        )
+    }
 
     private val cache = HashMap<String, Bitmap>()
 
-    /** Grille en points de l'action, icône de la messagerie installée (en rouge), ou initiale de l'appli. */
-    fun icon(c: Context, id: String, px: Int): Bitmap = cache.getOrPut("$id@$px") {
+    /** Pictogramme rouge de l'action ou de l'appli (sans fond : la tuile est dessinée par le menu). */
+    fun icon(c: Context, id: String, px: Int): Bitmap {
         val pkg = id.removePrefix("app:")
-        if (id.startsWith("app:") && pkg in CompatApps.pkgs) return@getOrPut AppIcons.bitmap(c, pkg, px)
+        // Pas de cache ici pour les messageries : AppIcons en a un, renouvelé quand il apprend un meilleur logo
+        if (id.startsWith("app:") && pkg in CompatApps.pkgs) return AppIcons.bitmap(c, pkg, px, tile = false)
+        return cache.getOrPut("$id@$px") {
+            vectors[id]?.let { raster(it, px) } ?: appGlyph(c, pkg, px) ?: initial(c, id, px)
+        }
+    }
+
+    /** Dessine une icône Material (la même famille que celles des réglages) dans une image. */
+    private fun raster(v: ImageVector, px: Int): Bitmap {
         val bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
         val cv = Canvas(bmp)
-        val p = Paint(Paint.ANTI_ALIAS_FLAG)
-        val rows = grids[id]
-        if (rows != null) {
-            val cell = px / 9f
-            rows.forEachIndexed { y, row ->
-                row.forEachIndexed { x, ch ->
-                    if (ch != '.') {
-                        p.color = if (ch == 'r') 0xFFD71921.toInt() else AColor.WHITE
-                        cv.drawCircle(x * cell + cell / 2, y * cell + cell / 2, cell * 0.42f, p)
-                    }
+        cv.scale(px / v.viewportWidth, px / v.viewportHeight)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = RED }
+        fun draw(group: VectorGroup) {
+            for (node in group) when (node) {
+                is VectorGroup -> draw(node)
+                is VectorPath -> {
+                    val path = PathParser().addPathNodes(node.pathData).toPath().asAndroidPath()
+                    path.fillType = if (node.pathFillType == PathFillType.EvenOdd) Path.FillType.EVEN_ODD else Path.FillType.WINDING
+                    cv.drawPath(path, p)
                 }
             }
-        } else {
-            p.typeface = Fonts.dot(c); p.color = AColor.WHITE; p.textAlign = Paint.Align.CENTER; p.textSize = px * 0.9f
-            cv.drawText(label(c, id).take(1).uppercase(), px / 2f, px / 2f - (p.ascent() + p.descent()) / 2f, p)
-            p.color = 0xFFD71921.toInt()
-            cv.drawCircle(px * 0.9f, px * 0.85f, px * 0.07f, p)
         }
-        bmp
+        draw(v.root)
+        return bmp
+    }
+
+    /** Icône monochrome de l'appli, si elle en fournit une. */
+    private fun appGlyph(c: Context, pkg: String, px: Int): Bitmap? {
+        val icon = runCatching { c.packageManager.getApplicationIcon(pkg) }.getOrNull() ?: return null
+        val (src, box) = AppIcons.monochrome(icon, px) ?: return null
+        val bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+        val k = px.toFloat() / maxOf(box.width(), box.height())
+        val w = box.width() * k; val h = box.height() * k
+        Canvas(bmp).drawBitmap(src, box, RectF((px - w) / 2f, (px - h) / 2f, (px + w) / 2f, (px + h) / 2f), Paint(Paint.FILTER_BITMAP_FLAG))
+        return bmp
+    }
+
+    private fun initial(c: Context, id: String, px: Int): Bitmap {
+        val bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = RED; textAlign = Paint.Align.CENTER; textSize = px * 0.95f; typeface = Typeface.DEFAULT_BOLD
+        }
+        Canvas(bmp).drawText(label(c, id).take(1).uppercase(), px / 2f, px / 2f - (p.ascent() + p.descent()) / 2f, p)
+        return bmp
     }
 }

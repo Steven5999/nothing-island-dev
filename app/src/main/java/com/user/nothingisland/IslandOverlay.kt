@@ -134,6 +134,8 @@ class GlyphView(ctx: Context, var kind: Int) : View(ctx) {
         }
     }
     var tint = Color.WHITE
+    /** Événement « désactivé » : l'animation est jouée à l'envers. */
+    var reversed = false
     private var reduced = false
     override fun onAttachedToWindow() { super.onAttachedToWindow(); reduced = Prefs.bool(context, "reduce_anim", false) }
     /** Cadenas : 0 = fermé, 1 = ouvert. */
@@ -185,7 +187,7 @@ class GlyphView(ctx: Context, var kind: Int) : View(ctx) {
         val r = w * 0.03f
         // Icônes d'activité animées en boucle (t va de 0 à 1)
         val move = !reduced
-        val dir = if (tint == Color.WHITE) 1f else -1f // désactivé : animation inversée
+        val dir = if (reversed) -1f else 1f
         val t = if (move) (android.os.SystemClock.uptimeMillis() % 1400L) / 1400f else 0f
         val wave = kotlin.math.sin(t * 2f * Math.PI.toFloat())
         if (move && isShown && (kind == NAV || kind == PHONE || kind == HOURGLASS || kind == HOTSPOT || kind == ROTATE || kind == BELL || kind == VIBRATE || kind in TORCH..SCOOTER)) postInvalidateDelayed(if (Loop.paused) 1000L else 40L)
@@ -233,7 +235,7 @@ class GlyphView(ctx: Context, var kind: Int) : View(ctx) {
                 if (level < 0f) c.drawRoundRect(w * .22f, h * .38f, w * .40f, h * .62f, r, r, paint)
                 else {
                     val lv = level.coerceIn(0f, 1f)
-                    paint.color = batteryColor(lv)
+                    paint.color = if (tint == Color.WHITE) Color.WHITE else batteryColor(lv)
                     c.drawRoundRect(w * .22f, h * .38f, w * (.22f + .48f * lv).coerceAtLeast(.28f), h * .62f, r, r, paint)
                     paint.color = tint
                 }
@@ -317,7 +319,7 @@ class GlyphView(ctx: Context, var kind: Int) : View(ctx) {
             }
             SUN -> {
                 // Luminosité auto : activée, le soleil grandit et ses rayons sortent en tournant ; désactivée, ils se rétractent
-                val p = (if (tint == Color.WHITE) open else 1f - open).coerceIn(0f, 1.15f)
+                val p = (if (reversed) 1f - open else open).coerceIn(0f, 1.15f)
                 strokeP.strokeWidth = w * .08f
                 c.drawCircle(w * .5f, h * .5f, w * (.11f + .08f * p), paint)
                 c.save(); c.rotate(135f * p, w / 2f, h / 2f)
@@ -758,7 +760,6 @@ class EqView(ctx: Context) : View(ctx) {
  * La position et la taille du trou sont détectées automatiquement (DisplayCutout).
  */
 class IslandOverlay(private val ctx: Context, private val a11y: android.accessibilityservice.AccessibilityService? = null) {
-    private val TEXT_W_PCT = 72
     private val wm = (a11y ?: ctx).getSystemService(WindowManager::class.java)
     private val h = Handler(Looper.getMainLooper())
     private val d = ctx.resources.displayMetrics.density
@@ -1233,7 +1234,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         (playBtn.background as GradientDrawable).setColor(accent)
         cLabel.setTextColor(accent); mLabel.setTextColor(accent)
         cBig.setTextColor(text); cSub.setTextColor(sub); cStats.setTextColor(sub); cBody.setTextColor(sub)
-        val artSz = (topH - dp(6)).coerceIn(dp(20), dp(38))
+        val artSz = (topH * 0.62f).toInt().coerceIn(dp(14), dp(32))
         // Icônes et égaliseur suivent la hauteur de l'île : jamais trop grands ni trop petits quand on change l'échelle
         val ic = (topH * 0.6f).toInt().coerceIn(dp(14), dp(28))
         (capIcon.layoutParams as? LinearLayout.LayoutParams)?.let { it.width = ic; it.height = ic }
@@ -1379,10 +1380,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         // Le réglage « Largeur » (len_adj) élargit aussi le plafond : sinon, dès que l'île a du contenu,
         // elle est déjà au plafond (% max) et le curseur ne change plus rien.
         val extra = dp(Prefs.int(ctx, "len_adj", Defaults.LEN_ADJ)).coerceAtLeast(0)
-        // Avec du texte, l'île a besoin de plus de place que la limite « au repos », sinon il est coupé
-        val hasText = listOf(titleTv, subTv).any { it.visibility == View.VISIBLE && it.text.isNotBlank() }
-        val limit = if (hasText) maxOf(maxWPct, TEXT_W_PCT) else maxWPct
-        val pct = if (limit < 100) sw * limit / 100 + extra else Int.MAX_VALUE
+        val pct = if (maxWPct < 100) sw * maxWPct / 100 + extra else Int.MAX_VALUE
         return maxOf(minOf(room, pct), gapW + dp(24), minContentW)
     }
 
@@ -1697,12 +1695,12 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         liquid.setRunning(false)
         stateIcon.visibility = View.GONE
         if (ev != null) {
-            // Icône + nom de l'événement à gauche, état ou appareil à droite
+            // Icône blanche à gauche, état ou appareil à droite
             val off = ev.type.name.endsWith("_OFF")
-            type(titleTv, ev.type.label)
+            type(titleTv, ""); titleTv.visibility = View.GONE
             dot.visibility = View.GONE
             capIcon.image = null; capIcon.kind = GlyphView.forEvent(ev.type)
-            capIcon.tint = if (off) 0xFFB0B0B0.toInt() else accent
+            capIcon.tint = Color.WHITE; capIcon.reversed = off
             capIcon.visibility = View.VISIBLE; capIcon.invalidate()
             val d = ev.detail
             when (ev.type) {
@@ -1791,6 +1789,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
                 liquid.fillTo(cd.fill, !reduceAnim())
             } else {
                 val own = activityIcon(item?.integration, -1)
+                capIcon.reversed = false
                 capIcon.kind = if (own >= 0) own else cd.icon; capIcon.image = if (own >= 0 && own != GlyphView.NAV) null else item?.art; capIcon.tint = accent; capIcon.visibility = View.VISIBLE; capIcon.invalidate()
                 if (item?.integration == Integration.CHARGING && cd.fill >= 0f) {
                     capIcon.kind = GlyphView.BATTERY; capIcon.animateLevel(0f, cd.fill, !reduceAnim())

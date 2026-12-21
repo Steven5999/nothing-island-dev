@@ -452,7 +452,7 @@ fun SizePositionScreen(onBack: () -> Unit) {
             Hint("Le cercle s'affiche en direct sur la caméra tant que tu es sur cet écran (s'il est activé dans les animations).")
             SectionTitle("Limites (anti-débordement)")
             LimitsPreview(mw, edge, cardW, cardH)
-            Hint("Zones rouges : marge d'écran. Pointillés : largeur max d'Island (elle s'élargit davantage quand elle affiche du texte). Noir : Island (contenu long) et la carte, chacun à sa propre taille limite (la carte ne dépend pas de la largeur d'Island). Le même visuel s'affiche en vrai sur ton écran quand tu bouges un curseur.")
+            Hint("Zones rouges : marge d'écran. Pointillés : largeur max d'Island (un texte trop long défile ou est coupé). Noir : Island (contenu long) et la carte, chacun à sa propre taille limite (la carte ne dépend pas de la largeur d'Island). Le même visuel s'affiche en vrai sur ton écran quand tu bouges un curseur.")
             Spacer(Modifier.height(8.dp))
             key(tick) {
                 NCard {

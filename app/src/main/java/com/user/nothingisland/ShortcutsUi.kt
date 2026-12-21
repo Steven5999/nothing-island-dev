@@ -4,7 +4,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -24,7 +24,7 @@ import kotlinx.coroutines.withContext
 private fun ShortcutIcon(id: String) {
     val ctx = LocalContext.current
     val img = remember(id) { Shortcuts.icon(ctx, id, 96).asImageBitmap() }
-    Box(Modifier.size(44.dp).clip(CircleShape).background(Color(0xFF1C1C1C)), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF1E1E1E)), contentAlignment = Alignment.Center) {
         Image(img, null, Modifier.size(24.dp))
     }
 }
