@@ -57,6 +57,43 @@ class SpringInterp(private val decay: Double = 6.5, private val cycles: Double =
         if (t >= 1f) 1f else (1.0 - Math.exp(-decay * t) * Math.cos(2.0 * Math.PI * cycles * t)).toFloat()
 }
 
+/** Les 4 styles d'expansion, partagés par l'île et son aperçu. 0 Fruit, 1 Robot, 2 Élastique, 3 Doux. */
+object ExpandStyle {
+    const val FRUIT = 0
+
+    fun duration(style: Int): Float = when (style) { 1 -> 1.3f; 2 -> 1.8f; 3 -> 1.9f; else -> 1f }
+
+    fun width(style: Int, bounce: Int, t: Float): Float = when (style) {
+        1 -> notches(t / 0.5f)                       // Robot : la largeur d'abord…
+        else -> ease(style, bounce, t)
+    }
+
+    fun height(style: Int, bounce: Int, t: Float): Float = when (style) {
+        1 -> notches((t - 0.5f) / 0.5f)              // … puis la hauteur
+        2 -> ease(style, bounce, (t - 0.18f) / 0.82f) // Élastique : la hauteur rebondit à contretemps
+        3 -> ease(style, bounce, t)
+        else -> ease(style, bounce, (t - 0.08f) / 0.92f)
+    }
+
+    /** Trois crans secs avec un arrêt entre chaque. */
+    private fun notches(x: Float): Float {
+        val s = x.coerceIn(0f, 1f) * 3f
+        val i = s.toInt().coerceAtMost(2)
+        return (i + ((s - i) / 0.4f).coerceIn(0f, 1f)) / 3f
+    }
+
+    private fun ease(style: Int, bounce: Int, x: Float): Float {
+        val t = x.coerceIn(0f, 1f)
+        return when {
+            t >= 1f -> 1f
+            style == 3 -> t * t * t * (t * (6f * t - 15f) + 10f)  // Doux : départ et arrivée très lents
+            bounce == 0 -> 1f - (1f - t) * (1f - t) * (1f - t)
+            style == 2 -> SpringInterp(when (bounce) { 1 -> 3.8; 2 -> 3.2; else -> 2.6 }, 2.5).getInterpolation(t)
+            else -> SpringInterp(when (bounce) { 1 -> 6.5; 2 -> 4.5; else -> 3.0 }).getInterpolation(t)
+        }
+    }
+}
+
 /**
  * Texte « décodé » : les caractères sortent de glyphes aléatoires et se fixent de gauche à droite.
  * Le texte final est toujours déjà en place (caractères à venir transparents), donc la mise en page ne bouge pas.

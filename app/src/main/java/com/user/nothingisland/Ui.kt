@@ -271,6 +271,20 @@ fun App() {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var sub by rememberSaveable { mutableStateOf<String?>(null) }
     val close = { sub = null }
+    // Au lancement : nouvelle version ? pop-up + notification
+    val appCtx = LocalContext.current
+    var update by remember { mutableStateOf<Release?>(null) }
+    LaunchedEffect(Unit) { UpdateNotice.check()?.let { update = it; UpdateNotice.notify(appCtx, it) } }
+    update?.let { r ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { update = null },
+            containerColor = NCard,
+            title = { Text("MISE À JOUR", fontFamily = dotFont(), color = NWhite) },
+            text = { Text("La version ${r.version} de Nothing Island est disponible.", color = NGray) },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { update = null; sub = null; tab = 3 }) { Text("Mettre à jour", color = NRed) } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { update = null }) { Text("Plus tard", color = NGray) } },
+        )
+    }
     Scaffold(containerColor = NBlack, bottomBar = { if (sub == null) BottomBar(tab) { tab = it } }) { pad ->
         Box(Modifier.padding(pad).fillMaxSize()) {
             AnimatedContent(
@@ -727,13 +741,8 @@ fun IntegrationsScreen() {
                     DotDivider()
                     PrefSwitch("Pochette qui tourne", "Fait tourner la pochette pendant la lecture", "spin_art", true)
                     DotDivider()
-                    PrefSwitch("Lueur animée", "Une lumière tourne autour de la capsule au repos", "glow", false)
-                    ColorRow("Couleur de la lueur", "c_glow", 0xFFD71921.toInt())
-                    DotDivider()
                     ColorRow("Couleur du visualiseur audio", "c_eq", 0)
                     Hint("Sans choix, il suit la pochette ou la couleur d'accent. Pour revenir à ce mode, utilise « Réinitialiser l'apparence ».")
-                    DotDivider()
-                    PrefSwitch("Protection anti-marquage", "Atténue peu à peu Island quand il reste affiché (écran OLED)", "burnin", false)
                     DotDivider()
                     StyleSlider("Réduction de la musique en pause", "media_collapse", 30, 5, 120, " s")
                 }

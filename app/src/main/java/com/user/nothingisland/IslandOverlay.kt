@@ -110,6 +110,7 @@ class GlyphView(ctx: Context, var kind: Int) : View(ctx) {
         const val SUN = 18; const val CONTRAST = 19; const val ROTATE = 20; const val BELL = 21; const val USB = 22
         const val CHECK = 23; const val CROSS = 24; const val VIBRATE = 25; const val PHONE = 26; const val NAV = 27
         const val PARCEL = 28; const val TORCH = 29; const val SPORT = 30; const val DOWNLOAD = 31; const val CLOCK = 32
+        const val REMINDER = 33; const val GYM = 34; const val SCOOTER = 35
 
         /** Couleur d'une batterie selon son niveau : rouge quand elle est faible, vert quand elle est bien remplie. */
         fun batteryColor(level: Float): Int =
@@ -144,12 +145,12 @@ class GlyphView(ctx: Context, var kind: Int) : View(ctx) {
     private var fxAnim: ValueAnimator? = null
 
     /** Le cadenas s'ouvre : l'anse se soulève et pivote. */
-    fun animateOpen(animate: Boolean, delayMs: Long = 220L) {
+    fun animateOpen(animate: Boolean, delayMs: Long = 220L, ms: Long = 520L) {
         fxAnim?.cancel(); fxAnim = null
         if (!animate) { open = 1f; invalidate(); return }
         open = 0f; invalidate()
         fxAnim = ValueAnimator.ofFloat(0f, 1f).apply {
-            startDelay = delayMs; duration = 520; interpolator = OvershootInterpolator(2.2f)
+            startDelay = delayMs; duration = ms; interpolator = OvershootInterpolator(2.2f)
             addUpdateListener { open = (it.animatedValue as Float).coerceAtLeast(0f); invalidate() }
             start()
         }
@@ -186,7 +187,7 @@ class GlyphView(ctx: Context, var kind: Int) : View(ctx) {
         val dir = if (tint == Color.WHITE) 1f else -1f // désactivé : animation inversée
         val t = if (move) (android.os.SystemClock.uptimeMillis() % 1400L) / 1400f else 0f
         val wave = kotlin.math.sin(t * 2f * Math.PI.toFloat())
-        if (move && isShown && (kind == NAV || kind == PHONE || kind == HOURGLASS || kind == HOTSPOT || kind == ROTATE || kind == BELL || kind == VIBRATE || kind in TORCH..CLOCK)) postInvalidateOnAnimation()
+        if (move && isShown && (kind == NAV || kind == PHONE || kind == HOURGLASS || kind == HOTSPOT || kind == ROTATE || kind == BELL || kind == VIBRATE || kind in TORCH..SCOOTER)) postInvalidateOnAnimation()
         c.save()
         when (kind) {
             ROTATE -> c.rotate(dir * t * 360f, w / 2f, h / 2f)
@@ -314,13 +315,16 @@ class GlyphView(ctx: Context, var kind: Int) : View(ctx) {
                 a.op(b, Path.Op.DIFFERENCE); c.drawPath(a, paint)
             }
             SUN -> {
+                // Luminosité auto : activée, le soleil grandit et ses rayons sortent en tournant ; désactivée, ils se rétractent
+                val p = (if (tint == Color.WHITE) open else 1f - open).coerceIn(0f, 1.15f)
                 strokeP.strokeWidth = w * .08f
-                c.drawCircle(w * .5f, h * .5f, w * .16f, paint)
+                c.drawCircle(w * .5f, h * .5f, w * (.11f + .08f * p), paint)
+                c.save(); c.rotate(135f * p, w / 2f, h / 2f)
                 for (k in 0 until 8) {
-                    val ang = Math.PI / 4 * k
-                    c.drawLine(w * (.5f + .26f * Math.cos(ang).toFloat()), h * (.5f + .26f * Math.sin(ang).toFloat()),
-                        w * (.5f + .38f * Math.cos(ang).toFloat()), h * (.5f + .38f * Math.sin(ang).toFloat()), strokeP)
+                    c.drawLine(w * .5f, h * (.5f - .27f), w * .5f, h * (.5f - .27f - .15f * p), strokeP)
+                    c.rotate(45f, w / 2f, h / 2f)
                 }
+                c.restore()
             }
             CONTRAST -> {
                 strokeP.strokeWidth = w * .08f
@@ -421,6 +425,46 @@ class GlyphView(ctx: Context, var kind: Int) : View(ctx) {
                 val pm = android.graphics.PathMeasure(path, false); val pos = FloatArray(2)
                 pm.getPosTan(pm.length * t, pos, null)
                 paint.color = 0xFFD71921.toInt(); c.drawCircle(pos[0], pos[1], w * .11f, paint); paint.color = tint
+            }
+            REMINDER -> {
+                // Calendrier qui se balance comme une alarme, un jour qui clignote
+                c.save(); if (t < .5f) c.rotate(11f * kotlin.math.sin(t * 8f * Math.PI.toFloat()), w / 2f, h * .18f)
+                strokeP.strokeWidth = w * .08f
+                c.drawRoundRect(w * .15f, h * .20f, w * .85f, h * .86f, w * .12f, w * .12f, strokeP)
+                c.drawLine(w * .15f, h * .40f, w * .85f, h * .40f, strokeP)
+                c.drawLine(w * .33f, h * .10f, w * .33f, h * .26f, strokeP); c.drawLine(w * .67f, h * .10f, w * .67f, h * .26f, strokeP)
+                for (x in listOf(.33f, .50f, .67f)) c.drawCircle(w * x, h * .56f, w * .05f, paint)
+                c.drawCircle(w * .33f, h * .72f, w * .05f, paint)
+                paint.color = Color.WHITE; c.drawCircle(w * .60f, h * .71f, w * (.08f + .03f * wave), paint); paint.color = tint
+                c.restore()
+            }
+            GYM -> {
+                // Haltère soulevé puis reposé
+                c.save(); c.translate(0f, h * .16f * wave); c.rotate(-8f * wave, w / 2f, h / 2f)
+                c.drawRoundRect(w * .24f, h * .45f, w * .76f, h * .55f, r, r, paint)
+                for (x in listOf(.17f, .72f)) c.drawRoundRect(w * x, h * .26f, w * (x + .11f), h * .74f, w * .04f, w * .04f, paint)
+                for (x in listOf(.05f, .85f)) c.drawRoundRect(w * x, h * .36f, w * (x + .10f), h * .64f, w * .04f, w * .04f, paint)
+                c.restore()
+            }
+            SCOOTER -> {
+                // Scooter de livraison : roues qui tournent, lignes de vitesse qui défilent
+                strokeP.strokeWidth = w * .06f
+                for (k in 0 until 2) {
+                    val p = (t * 2f + k * .5f) % 1f
+                    strokeP.alpha = (255 * (1f - p)).toInt()
+                    val y = h * (.36f + .20f * k); c.drawLine(w * (.20f - .16f * p), y, w * (.30f - .16f * p), y, strokeP)
+                }
+                strokeP.alpha = 255
+                c.save(); c.translate(0f, h * .025f * kotlin.math.sin(t * 8f * Math.PI.toFloat()))
+                c.drawRoundRect(w * .20f, h * .24f, w * .46f, h * .52f, r, r, paint)
+                path.moveTo(w * .22f, h * .64f); path.lineTo(w * .66f, h * .64f); path.lineTo(w * .74f, h * .30f); path.lineTo(w * .88f, h * .28f)
+                path.moveTo(w * .74f, h * .30f); path.lineTo(w * .84f, h * .66f)
+                c.drawPath(path, strokeP)
+                c.restore()
+                for (x in listOf(.25f, .80f)) {
+                    c.drawCircle(w * x, h * .76f, w * .12f, strokeP)
+                    c.save(); c.rotate(t * 720f, w * x, h * .76f); c.drawLine(w * (x - .11f), h * .76f, w * (x + .11f), h * .76f, strokeP); c.restore()
+                }
             }
             PHONE -> {
                 path.moveTo(w * .26f, h * .14f); path.lineTo(w * .40f, h * .14f); path.lineTo(w * .46f, h * .34f); path.lineTo(w * .36f, h * .43f)
@@ -1525,6 +1569,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
             when (ev.type) {
                 // Le cadenas s'ouvre
                 IslandEvent.DEVICE_UNLOCKED -> capIcon.animateOpen(!reduceAnim())
+                IslandEvent.ADAPTIVE_ON, IslandEvent.ADAPTIVE_OFF -> capIcon.animateOpen(!reduceAnim(), ms = 900L)
                 // Batterie faible : le remplissage descend et passe du vert au rouge
                 IslandEvent.LOW_BATTERY -> (d?.filter { it.isDigit() }?.toIntOrNull() ?: 15).let { pct ->
                     val to = (pct / 100f).coerceIn(0.02f, 1f)
@@ -1805,7 +1850,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
             android.widget.Toast.makeText(ctx, "Capture : active l'accessibilité d'Island", android.widget.Toast.LENGTH_SHORT).show()
             return
         }
-        Haptics.pulse(ctx, "gesture")
+        Haptics.shot(ctx)
         root.animate().cancel()
         val a = root.alpha
         root.alpha = 0f
@@ -2006,19 +2051,10 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         Integration.PROGRESS -> GlyphView.DOWNLOAD
         Integration.CLOCK -> GlyphView.CLOCK
         Integration.NAVIGATION -> GlyphView.NAV
+        Integration.REMINDERS -> GlyphView.REMINDER
+        Integration.GRAVL -> GlyphView.GYM
+        Integration.DELIVERY -> GlyphView.SCOOTER
         else -> fallback
-    }
-
-    /** Interpolateur d'expansion : « fruit » = ressort (rebond réglable), « robot » = mécanique, sans rebond. */
-    private fun expandInterp(): android.view.animation.Interpolator {
-        val bounce = Prefs.int(ctx, "bounce", 1)
-        return when {
-            reduceAnim() || bounce == 0 -> PathInterpolator(0.2f, 0f, 0f, 1f)
-            Prefs.int(ctx, "anim_style", 0) == 1 -> PathInterpolator(0.7f, 0f, 0.3f, 1f)
-            Prefs.int(ctx, "anim_style", 0) == 2 -> OvershootInterpolator(2.6f)
-            Prefs.int(ctx, "anim_style", 0) == 3 -> PathInterpolator(0.45f, 0f, 0.15f, 1f)
-            else -> SpringInterp(when (bounce) { 1 -> 6.5; 2 -> 4.5; else -> 3.0 })
-        }
     }
 
     /** Apparition : la pilule repart de la caméra puis s'ouvre en ressort. */
@@ -2202,7 +2238,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         val fw = lp.width
         val fh = lp.height
         val d = animMs()
-        val dur = when (mode) { Mode.IN -> d * 14 / 10; Mode.MORPH -> if (morphFromCard) d * 12 / 10 else d * 13 / 10; Mode.OUT_IDLE -> d * 8 / 10; Mode.OUT_HIDE -> d * 7 / 10 }
+        var dur = when (mode) { Mode.IN -> d * 14 / 10; Mode.MORPH -> if (morphFromCard) d * 12 / 10 else d * 13 / 10; Mode.OUT_IDLE -> d * 8 / 10; Mode.OUT_HIDE -> d * 7 / 10 }
         val startAlpha = content.alpha
         targetW = tw; targetH = th
         animator?.cancel()
@@ -2219,18 +2255,18 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         }
         val grow = (mode == Mode.IN || mode == Mode.MORPH) && !shrinking
         // En se resserrant, jamais de ressort : il ferait passer la capsule sous sa taille cible
-        val ease: android.view.animation.Interpolator = if (grow) expandInterp() else Motion.EXIT
+        val style = if (reduceAnim()) ExpandStyle.FRUIT else Prefs.int(ctx, "anim_style", 0)
+        val bounce = if (reduceAnim()) 0 else Prefs.int(ctx, "bounce", 1)
+        if (grow && !reduceAnim()) dur = (dur * ExpandStyle.duration(style)).toLong()
         val heightLeads = th < fh                      // on rétrécit : la hauteur part en premier
-        val lagW = if (heightLeads) 0.08f else 0f
-        val lagH = if (grow && !heightLeads) 0.08f else 0f
-        fun prog(raw: Float, lag: Float) = ease.getInterpolation(((raw - lag) / (1f - lag)).coerceIn(0f, 1f))
+        fun exit(raw: Float, lag: Float) = Motion.EXIT.getInterpolation(((raw - lag) / (1f - lag)).coerceIn(0f, 1f))
         animator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = dur
             interpolator = LinearInterpolator()
             addUpdateListener {
                 val raw = it.animatedFraction
-                val tW = prog(raw, lagW)
-                val tH = prog(raw, lagH)
+                val tW = if (grow) ExpandStyle.width(style, bounce, raw) else exit(raw, if (heightLeads) 0.08f else 0f)
+                val tH = if (grow) ExpandStyle.height(style, bounce, raw) else exit(raw, 0f)
                 // Le ressort dépasse la cible (rebond) : on plafonne pour ne JAMAIS franchir les tailles max
                 // Pendant la fermeture d'une carte (OUT_HIDE), on garde la largeur de carte pour éviter un saut
                 val capW = when {
