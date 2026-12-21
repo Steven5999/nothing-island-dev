@@ -190,50 +190,15 @@ class GlyphView(ctx: Context, var kind: Int) : View(ctx) {
     private val path = Path()
     private val rect = RectF()
 
-    /** Icône en matrice de points (style Nothing) : blanc devient le rouge d'accent, les couleurs d'état restent. */
-    var dotted = false
-    private var dotBmp: Bitmap? = null
-    private var dotCv: Canvas? = null
-    private var dotN = 0
-    private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    /** Icône rouge de base (comme appel et messages) : le blanc devient la couleur d'accent, les couleurs d'état restent. */
+    var redBase = false
 
     override fun onDraw(c: Canvas) {
         image?.let { c.drawBitmap(it, null, android.graphics.Rect(0, 0, width, height), android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)); return }
-        if (dotted && width > 0 && height > 0) drawDots(c) else drawVector(c, width.toFloat(), height.toFloat())
-    }
-
-    /** Dessine le glyphe dans un petit bitmap, puis le restitue point par point. */
-    private fun drawDots(c: Canvas) {
-        val dens = resources.displayMetrics.density
-        val side = minOf(width, height).toFloat()
-        val n = (side / (1.9f * dens)).toInt().coerceIn(9, 15)
-        val ss = 6; val px = n * ss
-        if (dotBmp == null || dotN != n) { dotBmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888); dotCv = Canvas(dotBmp!!); dotN = n }
-        val bmp = dotBmp!!
-        bmp.eraseColor(Color.TRANSPARENT)
-        drawVector(dotCv!!, px.toFloat(), px.toFloat())
-        val pix = IntArray(px * px); bmp.getPixels(pix, 0, px, 0, 0, px, px)
-        val cell = side / n
-        val ox = (width - cell * n) / 2f; val oy = (height - cell * n) / 2f
-        val base = Prefs.int(context, "c_accent", 0xFFD71921.toInt())
-        val tintRgb = tint and 0xFFFFFF
-        for (gy in 0 until n) for (gx in 0 until n) {
-            var sum = 0; var bestA = -1; var best = 0
-            for (dy in 0 until ss) for (dx in 0 until ss) {
-                val p = pix[(gy * ss + dy) * px + gx * ss + dx]; val a = p ushr 24
-                sum += a; if (a > bestA) { bestA = a; best = p }
-            }
-            val cov = sum / (ss * ss * 255f)
-            if (cov < 0.30f) continue
-            val rgb = best and 0xFFFFFF
-            dotPaint.color = when {
-                rgb != tintRgb -> 0xFF000000.toInt() or rgb
-                tintRgb == 0xFFFFFF -> base
-                else -> tint
-            }
-            dotPaint.alpha = (minOf(1f, cov * 1.6f) * 255).toInt()
-            c.drawCircle(ox + gx * cell + cell / 2f, oy + gy * cell + cell / 2f, cell * 0.42f, dotPaint)
-        }
+        val saved = tint
+        if (redBase && tint == Color.WHITE) tint = Prefs.int(context, "c_accent", 0xFFD71921.toInt())
+        drawVector(c, width.toFloat(), height.toFloat())
+        tint = saved
     }
 
     private fun drawVector(c: Canvas, w: Float, h: Float) {
@@ -972,7 +937,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
     private val ticker = Runnable { updateMediaProgress() }
     private var inCard = false
     private var cardItem: LiveItem? = null
-    private val capIcon = GlyphView(ctx, GlyphView.DOT).apply { visibility = View.GONE; dotted = true }
+    private val capIcon = GlyphView(ctx, GlyphView.DOT).apply { visibility = View.GONE; redBase = true }
     /** Petite icône d'état à droite de la capsule (✓ activé, ✕ désactivé) à la place du texte. */
     private val stateIcon = GlyphView(ctx, GlyphView.CHECK).apply { visibility = View.GONE }
     private val cardArt = ImageView(ctx).apply {
@@ -999,7 +964,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         typeface = font; textSize = 12f; setTextColor(0xB0FFFFFF.toInt()); maxLines = 4
         ellipsize = TextUtils.TruncateAt.END; visibility = View.GONE
     }
-    private val cIcon = GlyphView(ctx, GlyphView.HOURGLASS).apply { dotted = true }
+    private val cIcon = GlyphView(ctx, GlyphView.HOURGLASS).apply { redBase = true }
     private val cPower = glyphBtn(GlyphView.POWER, 0xFFD71921.toInt(), Color.WHITE)
     private val cSlider = NSliderView(ctx).apply { visibility = View.GONE }
     /** Boutons d'action de la carte (appel : Refuser / Répondre). */
