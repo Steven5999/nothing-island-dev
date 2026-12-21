@@ -685,7 +685,16 @@ fun StatusBarCard() {
     val ctx = LocalContext.current
     // Rétablit les icônes masquées par l'ancienne option
     LaunchedEffect(Unit) { if (StatusBarIcons.canWrite(ctx) && StatusBarIcons.isHidden(ctx)) StatusBarIcons.set(ctx, false) }
+    var only by remember { mutableStateOf(StatusBarIcons.popupsHidden(ctx)) }
     NCard {
+        Row(Modifier.padding(vertical = 12.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            TitleDesc("Notifications : Island seulement",
+                if (StatusBarIcons.canWrite(ctx)) "Masque les bannières Android (elles restent dans le volet)"
+                else "Autorisation à donner une fois depuis le PC : " + StatusBarIcons.GRANT_CMD,
+                Modifier.weight(1f))
+            NSwitch(only) { if (StatusBarIcons.setPopupsHidden(ctx, it)) only = it }
+        }
+        DotDivider()
         NavRow("Barre d'état du téléphone", "Ouvre les réglages Android", Icons.Rounded.Settings) {
             // Aucune page officielle : on essaie la page barre d'état, sinon Affichage, sinon les réglages
             listOf("com.android.settings.STATUS_BAR_SETTINGS", android.provider.Settings.ACTION_DISPLAY_SETTINGS, android.provider.Settings.ACTION_SETTINGS)

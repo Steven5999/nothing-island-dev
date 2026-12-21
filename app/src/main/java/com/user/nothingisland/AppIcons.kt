@@ -60,7 +60,7 @@ object AppIcons {
     }
 
     /** Gardent leur vraie icône (forme et dessin), repassée en rouge et blanc. */
-    private val twoTone = setOf("org.telegram.messenger", "org.thoughtcrime.securesms")
+    private val twoTone = setOf("com.instagram.android", "org.telegram.messenger", "org.thoughtcrime.securesms")
 
     private fun redAndWhite(icon: Drawable, px: Int): Pair<Bitmap, Rect>? {
         val bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
@@ -114,9 +114,7 @@ object AppIcons {
         val main = CompatApps.main(pkg)
         fun fromIcon() = icon?.let { monochrome(it, px) ?: whiteParts(it, px) }
         val glyph = when {
-            main in twoTone -> icon?.let { redAndWhite(it, px) }
-            // Instagram : l'appareil photo de sa vraie icône, pas celui de la notification
-            main == "com.instagram.android" -> fromIcon()
+            main in twoTone -> icon?.let { redAndWhite(it, px) } ?: fromNotification(c, pkg)
             else -> fromNotification(c, pkg) ?: fromIcon()
         }
         if (glyph == null) {
