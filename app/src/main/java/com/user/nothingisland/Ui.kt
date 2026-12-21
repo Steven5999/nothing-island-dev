@@ -489,10 +489,16 @@ fun QuickChip(icon: ImageVector, label: String, modifier: Modifier = Modifier, o
 }
 
 /** Applications dont les notifications s'affichent dans Island (logo réel si l'appli est installée, grisé sinon). */
+/** Seules les applis présentes sur le téléphone sont proposées. */
+private fun installedApps(c: android.content.Context) = CompatApps.all.filter { app ->
+    CompatApps.pkgs.any { CompatApps.main(it) == app.pkg && runCatching { c.packageManager.getApplicationInfo(it, 0) }.isSuccess }
+}
+
 @Composable
 fun CompatAppsSection() {
     val ctx = LocalContext.current
-    val apps = CompatApps.all
+    val apps = remember { installedApps(ctx) }
+    if (apps.isEmpty()) return
     SectionTitle("Applications compatibles")
     NCard {
         Text("Les messages de ces applications apparaissent dans Island.", color = NGray, fontSize = 13.sp,
@@ -531,7 +537,7 @@ fun HomeScreen(onOpen: (String) -> Unit) {
         Haptics.pulse(ctx, "app")
         if (!running) {
             if (!overlayOk && !a11yOk) ctx.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${ctx.packageName}")))
-            else { IslandControl.start(ctx); running = true }
+            else { IslandService.startGlow = true; IslandControl.start(ctx); running = true }
         } else { IslandControl.stop(ctx); running = false }
     }
 
@@ -662,7 +668,7 @@ fun MessagingAppsPanel(open: Boolean) {
     val ctx = LocalContext.current
     val pm = ctx.packageManager
     val apps = remember {
-        CompatApps.all.map { a -> a to runCatching { pm.getApplicationInfo(a.pkg, 0); true }.getOrDefault(false) }
+        installedApps(ctx).map { a -> a to true }
     }
     AnimatedVisibility(open, enter = expandVertically(tween(260)) + fadeIn(tween(200)), exit = shrinkVertically(tween(220)) + fadeOut(tween(120))) {
         Column(Modifier.padding(bottom = 8.dp)) {

@@ -908,6 +908,18 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
     private var ringWanted = false
     @Volatile private var guideOn = false
 
+    private var flashing = false
+
+    /** Lueur rouge pendant 3 s à l'allumage. */
+    fun flashGlow() {
+        h.postDelayed({
+            flashing = true
+            glow.color = 0xFFD71921.toInt(); glow.rebuild()
+            render()
+            h.postDelayed({ flashing = false; applyStyle() }, 3000)
+        }, 400)
+    }
+
     /** Affiche le viseur de centrage (uniquement pendant l'écran « Taille et position »). */
     fun setGuide(on: Boolean) { guideOn = on; h.post { applyStyle(); if (on) showLimits(4000) else hideLimits() } }
     private lateinit var gd: GestureDetector
@@ -1319,6 +1331,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
     private val powerRx = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
             powerSave = power.isPowerSaveMode
+            Loop.saving = powerSave
             val off = !power.isInteractive
             if (off == Loop.paused) return
             Loop.paused = off
@@ -1329,6 +1342,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
 
     fun attach() {
         powerSave = power.isPowerSaveMode
+        Loop.saving = powerSave
         Loop.paused = !power.isInteractive
         ContextCompat.registerReceiver(ctx, powerRx, IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SCREEN_ON)
@@ -1567,7 +1581,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         var item = if (ev == null) topLive() else null
         if ((ev ?: item?.integration).let { it != null && it == suppressedKey }) { ev = null; item = null }
         val nowIdle = ev == null && item == null
-        if (nowIdle && !Prefs.bool(ctx, "idle_pill", true) && !guideOn) { hide(); return }
+        if (nowIdle && !Prefs.bool(ctx, "idle_pill", true) && !guideOn && !flashing) { hide(); return }
 
         val wantCard = !nowIdle && expanded && item != null && (item.integration == Integration.MEDIA || item.card != null)
         if (wantCard && exitingCard) cancelExitCard()
@@ -1587,7 +1601,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         // Le texte se décode une fois la capsule assez ouverte pour qu'on le voie
         textDelay = if (morphFromCard) animMs() * 7 / 10 else if (swap) 60L else if (pendingIn || root.visibility != View.VISIBLE || root.alpha < 0.05f) animMs() * 4 / 10 else 40L
         if (nowIdle) { setBg(userBg, true); if (!closing) clearContent() } else fillContent(ev, item)
-        glow.setRunning(nowIdle && Prefs.bool(ctx, "glow", false))
+        glow.setRunning(flashing || nowIdle && Prefs.bool(ctx, "glow", false))
         glow.radius = bg.cornerRadius
         show()
         scheduleDim()
@@ -1677,7 +1691,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         } else { mSlider.fraction = 0f; tLeft.text = ""; tRight.text = "" }
         mSlider.invalidate()
         h.removeCallbacks(ticker)
-        if (m.playing && !Loop.paused) h.postDelayed(ticker, 500)
+        if (m.playing && !Loop.paused) h.postDelayed(ticker, 1000)
     }
 
     private fun scheduleDim() {
