@@ -265,7 +265,7 @@ class IslandNotificationListener : NotificationListenerService() {
         IslandBus.emit(Signal.Live(LiveItem(i, if (code != null) code else title.take(40), sub, pct, ttlMs = ttl, actions = acts,
             urgent = i == Integration.MESSAGES || i == Integration.REMINDERS || i == Integration.CALLS,
             open = { runCatching { n.contentIntent?.send() } }, card = card,
-            art = if (i == Integration.MESSAGES) AppIcons.bitmap(sbn.packageName, 96) else null)))
+            art = if (i == Integration.MESSAGES) AppIcons.bitmap(this, sbn.packageName, 96) else null)))
     }
 
     private fun appLabel(pkg: String): String = runCatching {

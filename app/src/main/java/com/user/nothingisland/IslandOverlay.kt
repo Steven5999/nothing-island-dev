@@ -22,6 +22,10 @@ import android.os.SystemClock
 import android.widget.ImageView
 import androidx.core.graphics.ColorUtils
 import android.content.Context
+import androidx.core.content.ContextCompat
+import android.content.IntentFilter
+import android.content.Intent
+import android.content.BroadcastReceiver
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.PixelFormat
@@ -66,17 +70,11 @@ class GlowView(ctx: Context) : View(ctx) {
     private val m = Matrix()
     private var shader: SweepGradient? = null
     private var angle = 0f
-    private var anim: ValueAnimator? = null
+    private val loop = Loop(2600) { angle = it * 360f; invalidate() }
 
     fun setRunning(on: Boolean) {
         visibility = if (on) View.VISIBLE else View.GONE
-        if (on && anim == null) {
-            anim = ValueAnimator.ofFloat(0f, 360f).apply {
-                duration = 2600; repeatCount = ValueAnimator.INFINITE; interpolator = LinearInterpolator()
-                addUpdateListener { angle = it.animatedValue as Float; invalidate() }
-                start()
-            }
-        } else if (!on) { anim?.cancel(); anim = null }
+        if (on) loop.start() else loop.stop()
     }
 
     fun rebuild() { shader = null; invalidate() }
@@ -94,7 +92,7 @@ class GlowView(ctx: Context) : View(ctx) {
         c.drawRoundRect(rect, radius, radius, paint)
     }
 
-    override fun onDetachedFromWindow() { anim?.cancel(); anim = null; super.onDetachedFromWindow() }
+    override fun onDetachedFromWindow() { loop.stop(); super.onDetachedFromWindow() }
 }
 
 /** Icônes dessinées à la main : transport, sablier, power, éclair, point. */
@@ -190,7 +188,7 @@ class GlyphView(ctx: Context, var kind: Int) : View(ctx) {
         val dir = if (tint == Color.WHITE) 1f else -1f // désactivé : animation inversée
         val t = if (move) (android.os.SystemClock.uptimeMillis() % 1400L) / 1400f else 0f
         val wave = kotlin.math.sin(t * 2f * Math.PI.toFloat())
-        if (move && isShown && (kind == NAV || kind == PHONE || kind == HOURGLASS || kind == HOTSPOT || kind == ROTATE || kind == BELL || kind == VIBRATE || kind in TORCH..SCOOTER)) postInvalidateOnAnimation()
+        if (move && isShown && (kind == NAV || kind == PHONE || kind == HOURGLASS || kind == HOTSPOT || kind == ROTATE || kind == BELL || kind == VIBRATE || kind in TORCH..SCOOTER)) postInvalidateDelayed(if (Loop.paused) 1000L else 40L)
         c.save()
         when (kind) {
             ROTATE -> c.rotate(dir * t * 360f, w / 2f, h / 2f)
@@ -509,17 +507,11 @@ class LiquidView(ctx: Context) : View(ctx) {
     private var gradCol = 0
     private var gradBase = -1f
     private var gradH = -1f
-    private var anim: ValueAnimator? = null
+    private val loop = Loop(3200) { phase = it; invalidate() }
 
     fun setRunning(on: Boolean) {
         visibility = if (on) View.VISIBLE else View.GONE
-        if (on && anim == null) {
-            anim = ValueAnimator.ofFloat(0f, 1f).apply {
-                duration = 3200; repeatCount = ValueAnimator.INFINITE; interpolator = LinearInterpolator()
-                addUpdateListener { phase = it.animatedValue as Float; invalidate() }
-                start()
-            }
-        } else if (!on) { anim?.cancel(); anim = null }
+        if (on) loop.start() else loop.stop()
     }
 
     override fun onDraw(c: Canvas) {
@@ -542,7 +534,7 @@ class LiquidView(ctx: Context) : View(ctx) {
         c.drawPath(path, paint)
     }
 
-    override fun onDetachedFromWindow() { anim?.cancel(); anim = null; fillAnim?.cancel(); fillAnim = null; super.onDetachedFromWindow() }
+    override fun onDetachedFromWindow() { loop.stop(); fillAnim?.cancel(); fillAnim = null; super.onDetachedFromWindow() }
 }
 
 /**
@@ -640,35 +632,31 @@ class NSliderView(ctx: Context) : View(ctx) {
 }
 
 /** Viseur de centrage : disque gris cerclé + rond rouge. Le rouge doit disparaître derrière le trou de la caméra. */
-/** Arc qui tourne autour de la caméra quand la carte est ouverte. */
+/** Arc qui tourne autour de la caméra quand la carte est ouverte (dans sa propre fenêtre, fixée sur la caméra). */
 class CamRingView(ctx: Context) : View(ctx) {
     var color = 0xFFD71921.toInt()
+        set(v) { if (field != v) { field = v; shader = null; invalidate() } }
     private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
+    private val arc = RectF()
+    private var shader: SweepGradient? = null
     private var angle = 0f
-    private var anim: ValueAnimator? = null
+    private val loop = Loop(1500) { angle = it * 360f; invalidate() }
 
-    fun spin(on: Boolean) {
-        if (!on) { anim?.cancel(); anim = null; visibility = GONE; return }
-        visibility = VISIBLE
-        if (anim != null) return
-        anim = ValueAnimator.ofFloat(0f, 360f).apply {
-            duration = 1500; repeatCount = ValueAnimator.INFINITE; interpolator = LinearInterpolator()
-            addUpdateListener { angle = it.animatedValue as Float; invalidate() }
-            start()
-        }
-    }
+    fun spin(on: Boolean) { if (on) loop.start() else loop.stop() }
 
-    override fun onDetachedFromWindow() { anim?.cancel(); anim = null; super.onDetachedFromWindow() }
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { shader = null }
+
+    override fun onDetachedFromWindow() { loop.stop(); super.onDetachedFromWindow() }
 
     override fun onDraw(c: Canvas) {
-        val d = resources.displayMetrics.density
-        val sw = d * 1.8f
+        val sw = resources.displayMetrics.density * 1.8f
         val r = minOf(width, height) / 2f - sw
         val cx = width / 2f; val cy = height / 2f
         p.strokeWidth = sw
-        p.shader = SweepGradient(cx, cy, intArrayOf(0x00000000, color, 0x00000000), floatArrayOf(0f, 0.28f, 0.3f))
+        p.shader = shader ?: SweepGradient(cx, cy, intArrayOf(0x00000000, color, 0x00000000), floatArrayOf(0f, 0.28f, 0.3f)).also { shader = it }
+        arc.set(cx - r, cy - r, cx + r, cy + r)
         c.save(); c.rotate(angle, cx, cy)
-        c.drawArc(RectF(cx - r, cy - r, cx + r, cy + r), 0f, 360f, false, p)
+        c.drawArc(arc, 0f, 360f, false, p)
         c.restore()
     }
 }
@@ -735,25 +723,19 @@ class EqView(ctx: Context) : View(ctx) {
         set(v) { field = v; invalidate() }
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var phase = 0f
-    private var anim: ValueAnimator? = null
+    private var playing = false
+    private val loop = Loop(1100, 66L) { phase = it; invalidate() }
 
-    fun start() {
-        if (anim != null) return
-        anim = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 1100; repeatCount = ValueAnimator.INFINITE; interpolator = LinearInterpolator()
-            addUpdateListener { phase = it.animatedValue as Float; invalidate() }
-            start()
-        }
-    }
+    fun start() { playing = true; loop.start() }
 
-    fun stop() { anim?.cancel(); anim = null; invalidate() }
+    fun stop() { playing = false; loop.stop(); invalidate() }
 
     override fun onDraw(c: Canvas) {
         val cols = 4; val rows = 4
         val cw = width / cols.toFloat(); val rh = height / rows.toFloat()
         val r = minOf(cw, rh) * 0.36f
         for (i in 0 until cols) {
-            val lit = if (anim == null) 1 else {
+            val lit = if (!playing) 1 else {
                 val a = Math.sin(2.0 * Math.PI * (phase + i * 0.27)) * 0.5 + 0.5
                 val b = Math.sin(2.0 * Math.PI * (phase * 2 + i * 0.13)) * 0.5 + 0.5
                 Math.round((a * 0.6 + b * 0.4) * rows).toInt().coerceIn(1, rows)
@@ -914,7 +896,9 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         background = bg; clipToOutline = true; outlineProvider = ViewOutlineProvider.BACKGROUND
     }
     private val ring = ReticleView(ctx)
-    private val camRing = CamRingView(ctx).apply { visibility = View.GONE }
+    private val camRing = CamRingView(ctx)
+    private var camRingAdded = false
+    private var ringWanted = false
     @Volatile private var guideOn = false
 
     /** Affiche le viseur de centrage (uniquement pendant l'écran « Taille et position »). */
@@ -936,7 +920,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
     private var mediaItem: LiveItem? = null
     private var lastArt: Bitmap? = null
     private var artDom = 0
-    private var spinAnim: ValueAnimator? = null
+    private val spinLoop = Loop(9000, 40L) { artIv.rotation = it * 360f }
 
     private val artIv = ImageView(ctx).apply {
         scaleType = ImageView.ScaleType.CENTER_CROP; visibility = View.GONE
@@ -1111,7 +1095,6 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         pill.addView(content, FrameLayout.LayoutParams(mp, wc, Gravity.TOP))
         pill.addView(glow, FrameLayout.LayoutParams(mp, mp))
         pill.addView(ring, FrameLayout.LayoutParams(dp(26), dp(26), Gravity.TOP or Gravity.CENTER_HORIZONTAL))
-        pill.addView(camRing, FrameLayout.LayoutParams(dp(30), dp(30), Gravity.TOP or Gravity.CENTER_HORIZONTAL))
         root.addView(pill, FrameLayout.LayoutParams(gapW + dp(40), topH))
         bg.cornerRadius = topH / 2f
         applyStyle()
@@ -1174,6 +1157,26 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
     private var goodCx = 0f
     private var goodCy = 0f
 
+    // Centre et diamètre réels du trou (pour le cercle)
+    private var holeX = 0f
+    private var holeY = 0f
+    private var holeD = 0
+
+    private fun detectHole() {
+        if (landscape) return
+        val path = ctx.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)?.cutout?.cutoutPath
+        val b = RectF()
+        path?.computeBounds(b, true)
+        if (!b.isEmpty && b.width() < screenW() / 2f && b.top < dp(80)) {
+            holeD = minOf(b.width(), b.height()).toInt()
+            holeX = b.centerX()
+            // Certains téléphones déclarent un rectangle qui part du bord haut : le trou est tout en bas
+            holeY = if (b.height() > b.width() * 1.15f) b.bottom - b.width() / 2f else b.centerY()
+        } else {
+            holeD = minOf(baseCw, baseCh); holeX = baseCx; holeY = baseCy
+        }
+    }
+
     /** Lit la taille et la position brutes du trou de la caméra. */
     private fun detectCutout() {
         val disp = ctx.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
@@ -1192,6 +1195,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
     /** Géométrie finale : trou caméra (borné) + réglages de taille de l'utilisateur. */
     private fun computeGeometry() {
         cacheStyle()
+        detectHole()
         scale = Prefs.int(ctx, "size_pct", Defaults.SIZE_PCT) / 100f
         val cw = baseCw.coerceIn(dp(8), dp(44))
         val ch = baseCh.coerceIn(dp(8), dp(30))
@@ -1245,24 +1249,78 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         }
         ring.visibility = if (guideOn && !inCard) View.VISIBLE else View.GONE
         ring.requestLayout()
-        (camRing.layoutParams as FrameLayout.LayoutParams).let {
-            it.width = camD + dp(6); it.height = camD + dp(6); it.topMargin = ((topH - it.height) / 2).coerceAtLeast(0)
-        }
-        camRing.color = Prefs.int(ctx, "c_accent", 0xFFD71921.toInt())
-        camRing.requestLayout()
+        camRing.color = accent
         topRow.requestLayout()
         if (attached) { applyOffsets(); runCatching { wm.updateViewLayout(root, params) }; render() }
         updateLimits()
+        updateCamRing()
+    }
+
+    private fun setCamRing(on: Boolean) {
+        ringWanted = on
+        updateCamRing()
+    }
+
+    /**
+     * Le cercle a sa propre fenêtre, placée sur le trou de la caméra en coordonnées écran :
+     * il ne suit donc plus la carte quand elle descend. La fenêtre n'existe que lorsqu'il est affiché.
+     */
+    private fun updateCamRing() {
+        val preview = guideOn && Prefs.bool(ctx, "cam_ring", true)
+        if (!(ringWanted || preview) || landscape || userHidden || !attached || Loop.paused) {
+            camRing.spin(false)
+            if (camRingAdded) { runCatching { wm.removeViewImmediate(camRing) }; camRingAdded = false }
+            return
+        }
+        val diameter = (holeD + dp(8 + Prefs.int(ctx, "ring_size", 0))).coerceAtLeast(dp(10))
+        val size = diameter + (d * 3.6f).toInt()
+        val lp = WindowManager.LayoutParams(
+            size, size,
+            if (a11y != null) WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY else WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT,
+        )
+        lp.gravity = Gravity.TOP or Gravity.START
+        lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+        lp.x = Math.round(holeX - size / 2f) + dp(Prefs.int(ctx, "ring_x", 0))
+        lp.y = Math.round(holeY - size / 2f) + dp(Prefs.int(ctx, "ring_y", 0))
+        // Sans cela, Android bloque les touchers qui traversent une fenêtre superposée classique
+        if (a11y == null) lp.alpha = 0.8f
+        if (camRingAdded) runCatching { wm.updateViewLayout(camRing, lp) }
+        else camRingAdded = runCatching { wm.addView(camRing, lp) }.isSuccess
+        camRing.spin(!reduceAnim())
     }
 
     /** Réapplique la fréquence d'images choisie, sans recréer l'île. */
     fun applyFps() {
         if (!::params.isInitialized) return
-        params.preferredRefreshRate = Fps.target(ctx)
+        params.preferredRefreshRate = refreshRate()
         if (attached) runCatching { wm.updateViewLayout(root, params) }
     }
 
+    private fun refreshRate() = if (Fps.saved(ctx) > 0) Fps.target(ctx) else 0f
+
+    private val power = ctx.getSystemService(android.os.PowerManager::class.java)
+    private var powerSave = false
+    private val powerRx = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            powerSave = power.isPowerSaveMode
+            val off = !power.isInteractive
+            if (off == Loop.paused) return
+            Loop.paused = off
+            if (off) h.removeCallbacks(ticker) else updateMediaProgress()
+            updateCamRing()
+        }
+    }
+
     fun attach() {
+        powerSave = power.isPowerSaveMode
+        Loop.paused = !power.isInteractive
+        ContextCompat.registerReceiver(ctx, powerRx, IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SCREEN_ON)
+            addAction(android.os.PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+        }, ContextCompat.RECEIVER_NOT_EXPORTED)
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
             if (a11y != null) WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY else WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
@@ -1271,8 +1329,8 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
             PixelFormat.TRANSLUCENT,
         )
         lp.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-        // Fréquence d'images choisie dans les réglages (automatique = la plus haute de l'écran ; le système reste libre de refuser)
-        Fps.target(ctx).takeIf { it > 0f }?.let { lp.preferredRefreshRate = it }
+        // Automatique : on n'impose rien, l'écran peut redescendre en fréquence (batterie)
+        lp.preferredRefreshRate = refreshRate()
         lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
         params = lp
         val rot = dispMgr.getDisplay(Display.DEFAULT_DISPLAY)?.rotation ?: Surface.ROTATION_0
@@ -1382,6 +1440,11 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
 
     fun detach() {
         runCatching { dispMgr.unregisterDisplayListener(dispListener) }
+        runCatching { ctx.unregisterReceiver(powerRx) }
+        guideOn = false
+        setCamRing(false)
+        listOf(breatheLoop, wiggleLoop, iconLoop).forEach { it.stop() }
+        spinLoop.stop(); eq.stop(); eqCard.stop(); glow.setRunning(false); liquid.setRunning(false)
         hideLimits()
         shortcutMenu.close()
         h.removeCallbacksAndMessages(null)
@@ -1521,6 +1584,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         eq.visibility = View.GONE; eq.stop()
         bar.visibility = View.GONE; actionsRow.visibility = View.GONE
         mediaPanel.visibility = View.GONE; mediaItem = null; h.removeCallbacks(ticker)
+        setCamRing(false)
         cardPanel.visibility = View.GONE; cardItem = null; liquid.setRunning(false); capIcon.visibility = View.GONE; stateIcon.visibility = View.GONE
         if (inCard) leaveCardState()
         below.visibility = View.GONE
@@ -1560,14 +1624,10 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
     }.getOrDefault(0)
 
     private fun updateSpin(playing: Boolean) {
-        if (playing && Prefs.bool(ctx, "spin_art", true)) {
-            if (spinAnim == null) spinAnim = ValueAnimator.ofFloat(0f, 360f).apply {
-                duration = 9000; repeatCount = ValueAnimator.INFINITE; interpolator = LinearInterpolator()
-                addUpdateListener { artIv.rotation = it.animatedValue as Float }
-                start()
-            }
+        if (playing && !powerSave && Prefs.bool(ctx, "spin_art", true)) {
+            spinLoop.start()
         } else {
-            spinAnim?.cancel(); spinAnim = null
+            spinLoop.stop()
             // Plus de rotation (réglage coupé ou pause) : la pochette est remise bien droite
             val r = ((artIv.rotation % 360f) + 360f) % 360f
             if (r != 0f) {
@@ -1596,7 +1656,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         } else { mSlider.fraction = 0f; tLeft.text = ""; tRight.text = "" }
         mSlider.invalidate()
         h.removeCallbacks(ticker)
-        if (m.playing) h.postDelayed(ticker, 500)
+        if (m.playing && !Loop.paused) h.postDelayed(ticker, 500)
     }
 
     private fun scheduleDim() {
@@ -1769,7 +1829,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         if (showMedia && !mediaWasShown) staggerIn(listOf(mediaHeadRow, mediaHead, timesRow, ctrlRow))
         if (showCard && !cardWasShown) staggerIn(listOf(cHead, cRow, cBody, cSlider, cButtons))
         // Carte ouverte : un arc tourne autour de la caméra
-        camRing.spin((showCard || showMedia) && expanded && Prefs.bool(ctx, "cam_ring", true) && !reduceAnim())
+        setCamRing((showCard || showMedia) && expanded && Prefs.bool(ctx, "cam_ring", true) && !reduceAnim())
         if (!showCard) { bigTarget = ""; countAnim?.cancel(); countAnim = null }
         breathe(ev == null && item != null && dot.visibility == View.VISIBLE)
         below.visibility = if (showBar || showActions || showMedia || showCard) View.VISIBLE else View.GONE
@@ -1822,7 +1882,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         val fromY = params.y
         inCard = true
         topRow.visibility = View.GONE
-        ring.visibility = View.GONE; camRing.spin(false)
+        ring.visibility = View.GONE; setCamRing(false)
         glow.setRunning(false)
         animator?.cancel()
         cancelRootAnim()
@@ -1841,6 +1901,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
     /** Phase 1 : le contenu de la carte s'efface. Phase 2 (finishExitCard) : la carte se resserre en capsule. */
     private fun exitCard() {
         exitingCard = true
+        setCamRing(false)
         cancelRootAnim()
         animator?.cancel()
         val fade = if (reduceAnim()) 0L else fxDur(90)
@@ -1875,6 +1936,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
 
     private fun leaveCardState() {
         inCard = false
+        setCamRing(false)
         topRow.visibility = View.VISIBLE
         ring.visibility = if (guideOn) View.VISIBLE else View.GONE
         applyOffsets()
@@ -1951,7 +2013,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
     /** Annule l'animation de la fenêtre ET remet le délai à 0 (il persistait après une annulation). */
     private fun cancelRootAnim() { root.animate().cancel(); root.animate().setStartDelay(0) }
 
-    private fun reduceAnim() = Prefs.bool(ctx, "reduce_anim", false)
+    private fun reduceAnim() = powerSave || Prefs.bool(ctx, "reduce_anim", false)
     private fun animMs(): Long {
         val ms = Prefs.int(ctx, "anim_ms", 380)
         return (if (reduceAnim()) ms * 0.6f else ms.toFloat()).toLong()
@@ -1959,9 +2021,18 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
 
     // ───────── Animations ─────────
     // Langage Nothing : ressorts nets, texte « décodé » comme un afficheur à points, cartes qui entrent en cascade.
-    private var breatheAnim: ValueAnimator? = null
-    private var ringAnim: ValueAnimator? = null
-    private var iconAnim: ValueAnimator? = null
+    private val breatheLoop = Loop(2400, 66L) {
+        val t = if (it < 0.5f) it * 2f else 2f - it * 2f
+        dot.alpha = 1f - 0.7f * Motion.STD.getInterpolation(t)
+    }
+    private val wiggleLoop = Loop(2000) { t ->
+        val k = (t / 0.3f).coerceIn(0f, 1f)
+        pill.translationX = if (t < 0.3f) (Math.sin(k * Math.PI * 8) * (1.0 - k) * 2.5 * d).toFloat() else 0f
+    }
+    private val iconLoop = Loop(1100) {
+        val t = Motion.EMPH.getInterpolation(it)
+        cIcon.scaleX = 1f + 0.45f * t; cIcon.scaleY = 1f + 0.45f * t; cIcon.alpha = 1f - 0.7f * t
+    }
     private var countAnim: ValueAnimator? = null
     private var bigTarget = ""
     /** Délai avant le décodage du texte (on attend que la capsule soit assez ouverte). */
@@ -2026,43 +2097,20 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
 
     /** Le point « respire » tant qu'une activité en direct est affichée. */
     private fun breathe(on: Boolean) {
-        if (on && !reduceAnim() && fxLevel > 0) {
-            if (breatheAnim == null) breatheAnim = ValueAnimator.ofFloat(1f, 0.3f).apply {
-                duration = 1200; repeatMode = ValueAnimator.REVERSE; repeatCount = ValueAnimator.INFINITE
-                interpolator = Motion.STD
-                addUpdateListener { dot.alpha = it.animatedValue as Float }
-                start()
-            }
-        } else { breatheAnim?.cancel(); breatheAnim = null; dot.alpha = 1f }
+        if (on && !reduceAnim() && fxLevel > 0) breatheLoop.start()
+        else { breatheLoop.stop(); dot.alpha = 1f }
     }
 
     /** Appel entrant : la capsule vibre brièvement comme un téléphone qui sonne, puis marque une pause. En boucle. */
     private fun ringWiggle(on: Boolean) {
-        if (on && !reduceAnim()) {
-            if (ringAnim == null) ringAnim = ValueAnimator.ofFloat(0f, 1f).apply {
-                duration = 2000; repeatCount = ValueAnimator.INFINITE; interpolator = LinearInterpolator()
-                addUpdateListener {
-                    val t = it.animatedValue as Float
-                    val k = (t / 0.3f).coerceIn(0f, 1f)
-                    pill.translationX = if (t < 0.3f) (Math.sin(k * Math.PI * 8) * (1.0 - k) * 2.5 * d).toFloat() else 0f
-                }
-                start()
-            }
-        } else { ringAnim?.cancel(); ringAnim = null; pill.translationX = 0f }
+        if (on && !reduceAnim()) wiggleLoop.start()
+        else { wiggleLoop.stop(); pill.translationX = 0f }
     }
 
     /** Le point de l'en-tête d'une carte qui sonne pulse (grossit en s'estompant). */
     private fun pulseIcon(on: Boolean) {
-        if (on && !reduceAnim()) {
-            if (iconAnim == null) iconAnim = ValueAnimator.ofFloat(0f, 1f).apply {
-                duration = 1100; repeatCount = ValueAnimator.INFINITE; interpolator = Motion.EMPH
-                addUpdateListener {
-                    val t = it.animatedValue as Float
-                    cIcon.scaleX = 1f + 0.45f * t; cIcon.scaleY = 1f + 0.45f * t; cIcon.alpha = 1f - 0.7f * t
-                }
-                start()
-            }
-        } else { iconAnim?.cancel(); iconAnim = null; cIcon.scaleX = 1f; cIcon.scaleY = 1f; cIcon.alpha = 1f }
+        if (on && !reduceAnim()) iconLoop.start()
+        else { iconLoop.stop(); cIcon.scaleX = 1f; cIcon.scaleY = 1f; cIcon.alpha = 1f }
     }
 
     /** Boutons d'action de la carte : le dernier (Répondre, Raccrocher…) est rouge, les autres sont sombres. */
@@ -2156,6 +2204,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
 
     /** Disparition complète : le contenu s'efface, la pilule rétrécit vers la caméra puis fond. */
     private fun hide() {
+        setCamRing(false)
         if (root.visibility != View.VISIBLE) return
         lastKey = null
         glow.setRunning(false)

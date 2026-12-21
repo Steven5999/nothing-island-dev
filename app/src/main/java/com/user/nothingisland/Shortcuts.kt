@@ -91,10 +91,10 @@ object Shortcuts {
 
     private val cache = HashMap<String, Bitmap>()
 
-    /** Icône en points (jamais de logo réel) : grille de l'action, icône maison de la messagerie, ou initiale de l'appli. */
+    /** Grille en points de l'action, icône de la messagerie installée (en rouge), ou initiale de l'appli. */
     fun icon(c: Context, id: String, px: Int): Bitmap = cache.getOrPut("$id@$px") {
         val pkg = id.removePrefix("app:")
-        if (id.startsWith("app:") && pkg in CompatApps.pkgs) return@getOrPut AppIcons.bitmap(pkg, px)
+        if (id.startsWith("app:") && pkg in CompatApps.pkgs) return@getOrPut AppIcons.bitmap(c, pkg, px)
         val bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
         val cv = Canvas(bmp)
         val p = Paint(Paint.ANTI_ALIAS_FLAG)

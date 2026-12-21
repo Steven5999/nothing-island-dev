@@ -1,8 +1,10 @@
 package com.user.nothingisland
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Typeface
 import android.graphics.Color as AColor
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.size
@@ -10,260 +12,66 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 
 /**
- * Icônes personnalisées des applications de messagerie, dessinées en matrice de points (15 x 15)
- * dans le style Nothing : points blancs, accent rouge. Utilisées partout à la place des logos réels
- * (accueil, onglet Applications, île quand un message arrive).
+ * Icônes des applications de messagerie : l'icône normale de l'appli installée sur le téléphone,
+ * repassée en rouge Nothing (les parties blanches restent blanches).
+ * Appli non installée : pastille rouge avec son initiale.
  */
 object AppIcons {
-    private const val N = 15
-
-    private val grids: Map<String, List<String>> = mapOf(
-        "whatsapp" to listOf(
-            ".......#.......",
-            "....#######....",
-            "...###...###...",
-            "..##.......##..",
-            "..##.r.....##..",
-            ".##..rr.....##.",
-            ".##...rr....##.",
-            ".##....rr...##.",
-            ".##.....rr..##.",
-            "..##.....r.##..",
-            "..###.....###..",
-            "..#####.####...",
-            "..#########....",
-            "..#............",
-            "..............."
-        ),
-        "messenger" to listOf(
-            ".......#.......",
-            "....#######....",
-            "...###...###...",
-            "..##.......##..",
-            "..##.......r#..",
-            ".##.......rr##.",
-            ".##..rrr.rr.##.",
-            ".##.rr.rrr..##.",
-            ".##rr...r...##.",
-            "..#r.......##..",
-            "..###.....###..",
-            "..#####.####...",
-            "..#########....",
-            "..#............",
-            "..............."
-        ),
-        "snapchat" to listOf(
-            "...............",
-            ".....#####.....",
-            "....#.....#....",
-            "...#.......#...",
-            "...#.......#...",
-            ".###.......###.",
-            "..##.......##..",
-            "...#.......#...",
-            "...#.......#...",
-            "..#.........#..",
-            ".#...........#.",
-            ".####.....####.",
-            ".....##.##.....",
-            ".......#.......",
-            "..............."
-        ),
-        "instagram" to listOf(
-            "...............",
-            "...#########...",
-            "..###########..",
-            ".###.......r##.",
-            ".##.........##.",
-            ".##..#####..##.",
-            ".##..##.##..##.",
-            ".##..#...#..##.",
-            ".##..##.##..##.",
-            ".##..#####..##.",
-            ".##.........##.",
-            ".##.........##.",
-            "..###########..",
-            "...#########...",
-            "..............."
-        ),
-        "telegram" to listOf(
-            "...............",
-            "...............",
-            "............##.",
-            ".........#####.",
-            ".......###..##.",
-            ".....####..##..",
-            "..######.####..",
-            ".######.#####..",
-            "...###.######..",
-            "......#######..",
-            ".....rrr####...",
-            "......r..###...",
-            "..........##...",
-            "...............",
-            "..............."
-        ),
-        "signal" to listOf(
-            ".......#.......",
-            "....##...##....",
-            "..#.........#..",
-            "......###......",
-            ".#...#####...#.",
-            ".#..#######..#.",
-            "...####r####...",
-            "#..###rrr###..#",
-            "...####r####...",
-            ".#..#######..#.",
-            ".#..######...#.",
-            "...##.###......",
-            "..#.........#..",
-            "....##...##....",
-            ".......#......."
-        ),
-        "discord" to listOf(
-            "...............",
-            "...............",
-            "...##.....##...",
-            "...###....##...",
-            "...#########...",
-            "..###########..",
-            ".#############.",
-            ".###..###..###.",
-            ".###..###..###.",
-            ".#############.",
-            "..###########..",
-            "...#########...",
-            "...###...###...",
-            "....#.....#....",
-            "..............."
-        ),
-        "tiktok" to listOf(
-            "...............",
-            ".......##......",
-            ".......###.....",
-            ".......##r#....",
-            ".......##.rrr..",
-            ".......##......",
-            "....#####......",
-            "...######......",
-            "..###..##......",
-            "..##...##......",
-            "..##...##......",
-            "..###.###......",
-            "...#####.......",
-            "....###........",
-            "..............."
-        ),
-        "x" to listOf(
-            "...............",
-            ".###........#..",
-            ".###........#..",
-            "..###......#...",
-            "...###....#....",
-            "....###..#.....",
-            ".....####......",
-            "......###......",
-            "......####.....",
-            ".....#..###....",
-            "....#....###...",
-            "...##.....###..",
-            "..##.......###.",
-            "..#........###.",
-            "..............."
-        ),
-        "messages" to listOf(
-            "...............",
-            "...#########...",
-            ".#############.",
-            ".##.........##.",
-            ".##.........##.",
-            ".##.#..r..#.##.",
-            ".##.#..r..#.##.",
-            ".##.........##.",
-            ".##.........##.",
-            ".#############.",
-            "..###########..",
-            "...##..........",
-            "...#...........",
-            "...............",
-            "..............."
-        ),
-        "gmail" to listOf(
-            "...............",
-            "...............",
-            ".rr.........rr.",
-            ".rrr.......rrr.",
-            ".##rr.....rr##.",
-            ".##.rr...rr.##.",
-            ".##..rr.rr..##.",
-            ".##...rrr...##.",
-            ".##....r....##.",
-            ".##.........##.",
-            ".##.........##.",
-            ".##.........##.",
-            "...............",
-            "...............",
-            "..............."
-        ),
-        "generic" to listOf(
-            "...............",
-            "...#########...",
-            ".#############.",
-            ".##.........##.",
-            ".##.........##.",
-            ".##.#..r..#.##.",
-            ".##.#..r..#.##.",
-            ".##.........##.",
-            ".##.........##.",
-            ".#############.",
-            "..###########..",
-            "...##..........",
-            "...#...........",
-            "...............",
-            "..............."
-        ),
-    )
-
-    private val keyOf = mapOf(
-        "com.facebook.orca" to "messenger", "com.snapchat.android" to "snapchat", "com.instagram.android" to "instagram",
-        "com.whatsapp" to "whatsapp", "org.telegram.messenger" to "telegram", "org.thoughtcrime.securesms" to "signal",
-        "com.discord" to "discord", "com.zhiliaoapp.musically" to "tiktok", "com.google.android.apps.messaging" to "messages",
-        "com.twitter.android" to "x", "com.google.android.gm" to "gmail",
-    )
-
-    /** Nom de la grille pour un paquet (les variantes comme WhatsApp Business partagent l'icône de l'appli principale). */
-    fun keyFor(pkg: String): String = keyOf[CompatApps.main(pkg)] ?: "generic"
-
+    private const val RED = 0xFFD71921.toInt()
     private val cache = HashMap<String, Bitmap>()
 
-    /** Icône en bitmap carré de [px] pixels, fond transparent. Les points éteints ne sont dessinés que sur les grandes tailles. */
     @Synchronized
-    fun bitmap(pkg: String, px: Int): Bitmap = cache.getOrPut("${keyFor(pkg)}@$px") {
-        val rows = grids[keyFor(pkg)] ?: grids.getValue("generic")
+    fun bitmap(c: Context, pkg: String, px: Int): Bitmap {
+        cache["$pkg@$px"]?.let { return it }
+        val icon = listOf(pkg, CompatApps.main(pkg)).firstNotNullOfOrNull {
+            runCatching { c.packageManager.getApplicationIcon(it) }.getOrNull()
+        }
         val bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
         val cv = Canvas(bmp)
-        val cell = px / N.toFloat()
-        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-        val showOff = px >= 128
-        for (y in 0 until N) for (x in 0 until N) {
-            val c = rows[y][x]
-            val cx = x * cell + cell / 2; val cy = y * cell + cell / 2
-            when (c) {
-                '#' -> { p.color = AColor.WHITE; cv.drawCircle(cx, cy, cell * 0.42f, p) }
-                'r' -> { p.color = 0xFFD71921.toInt(); cv.drawCircle(cx, cy, cell * 0.42f, p) }
-                else -> if (showOff) { p.color = 0x33FFFFFF; cv.drawCircle(cx, cy, cell * 0.10f, p) }
-            }
+        // Pas mise en cache : l'appli peut être installée plus tard
+        if (icon == null) return bmp.also { letter(cv, pkg, px) }
+        icon.setBounds(0, 0, px, px)
+        icon.draw(cv)
+        tintRed(bmp)
+        cache["$pkg@$px"] = bmp
+        return bmp
+    }
+
+    /** Couleurs et noir deviennent rouges, le blanc reste blanc, avec une transition douce sur les bords. */
+    private fun tintRed(bmp: Bitmap) {
+        val w = bmp.width; val h = bmp.height
+        val px = IntArray(w * h)
+        bmp.getPixels(px, 0, w, 0, 0, w, h)
+        for (i in px.indices) {
+            val p = px[i]
+            if (AColor.alpha(p) == 0) continue
+            val white = minOf(AColor.red(p), AColor.green(p), AColor.blue(p)) / 255f
+            val k = ((white - 0.45f) / 0.4f).coerceIn(0f, 1f)
+            val t = k * k * (3f - 2f * k)
+            fun mix(from: Int) = (from + (255 - from) * t).toInt()
+            px[i] = AColor.argb(AColor.alpha(p), mix(AColor.red(RED)), mix(AColor.green(RED)), mix(AColor.blue(RED)))
         }
-        bmp
+        bmp.setPixels(px, 0, w, 0, 0, w, h)
+    }
+
+    private fun letter(cv: Canvas, pkg: String, px: Int) {
+        val name = CompatApps.all.firstOrNull { it.pkg == CompatApps.main(pkg) }?.name ?: "?"
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = RED }
+        cv.drawCircle(px / 2f, px / 2f, px / 2f, p)
+        p.color = AColor.WHITE; p.textAlign = Paint.Align.CENTER
+        p.textSize = px * 0.55f; p.typeface = Typeface.DEFAULT_BOLD
+        cv.drawText(name.take(1), px / 2f, px / 2f - (p.ascent() + p.descent()) / 2f, p)
     }
 }
 
-/** Icône personnalisée d'une appli de messagerie, à utiliser dans l'interface. */
+/** Icône d'une appli de messagerie, à utiliser dans l'interface. */
 @Composable
 fun AppIconImage(pkg: String, size: Dp, modifier: Modifier = Modifier) {
-    val img = remember(pkg) { AppIcons.bitmap(pkg, 192).asImageBitmap() }
+    val ctx = LocalContext.current
+    val img = remember(pkg) { AppIcons.bitmap(ctx, pkg, 192).asImageBitmap() }
     Image(img, null, modifier.size(size))
 }
