@@ -243,7 +243,9 @@ fun AnimPreview(
 ) {
     val scope = rememberCoroutineScope()
     val d = if (reduce) ms * 0.6f else ms.toFloat()
-    val durIn = (d * 1.4f).toInt().coerceAtLeast(120)     // = Mode.IN du vrai Island
+    val kind = if (reduce) ExpandStyle.FRUIT else style
+    val rebound = if (reduce) 0 else bounce
+    val durIn = (d * 1.4f * ExpandStyle.duration(kind)).toInt().coerceAtLeast(120)     // = Mode.IN du vrai Island
     val durOut = (d * 0.8f).toInt().coerceAtLeast(100)    // = Mode.OUT_IDLE
     val raw = remember { Animatable(0f) }
     var opening by remember { mutableStateOf(true) }
@@ -265,21 +267,6 @@ fun AnimPreview(
 
     val emph = remember { CubicBezierEasing(0.2f, 0f, 0f, 1f) }
     val exitE = remember { CubicBezierEasing(0.4f, 0f, 0.2f, 1f) }
-    val robot = remember { CubicBezierEasing(0.7f, 0f, 0.3f, 1f) }
-    // Même courbe d'expansion que IslandOverlay.expandInterp()
-    val springDecay = when (bounce) { 1 -> 6.5; 2 -> 4.5; else -> 3.0 }
-    val springEase: (Float) -> Float = { t ->
-        if (t >= 1f) 1f else (1.0 - Math.exp(-springDecay * t) * Math.cos(2.0 * Math.PI * 1.25 * t)).toFloat()
-    }
-    val easeIn: (Float) -> Float = when {
-        reduce || bounce == 0 -> { t -> emph.transform(t) }
-        style == 1 -> { t -> robot.transform(t) }
-        style == 2 -> { t -> val u = t - 1f; u * u * (3.6f * u + 2.6f) + 1f }
-        style == 3 -> { t -> CubicBezierEasing(0.45f, 0f, 0.15f, 1f).transform(t) }
-        else -> springEase
-    }
-    fun prog(r: Float, lag: Float, ease: (Float) -> Float) = ease(((r - lag) / (1f - lag)).coerceIn(0f, 1f))
-
     val idleW = if (mini) 112f else 30f
     val idleH = 30f
     val openW = 236f
@@ -288,7 +275,7 @@ fun AnimPreview(
     // Ouverture : la largeur part en premier, la hauteur suit. Fermeture : l'inverse, sans ressort.
     val (w, h) = when {
         !shownOnce -> idleW to idleH
-        opening -> (idleW + (openW - idleW) * prog(r, 0f, easeIn)) to (idleH + (openH - idleH) * prog(r, 0.08f, easeIn))
+        opening -> (idleW + (openW - idleW) * ExpandStyle.width(kind, rebound, r)) to (idleH + (openH - idleH) * ExpandStyle.height(kind, rebound, r))
         else -> (openW + (idleW - openW) * prog(r, 0.08f, { exitE.transform(it) })) to
             (openH + (idleH - openH) * prog(r, 0f, { exitE.transform(it) }))
     }
@@ -497,6 +484,7 @@ fun AnimationsScreen(onBack: () -> Unit) {
             key(tick) {
                 PrefSegmented("Style d'animation d'expansion", listOf("Fruit", "Robot", "Élastique", "Doux"), "anim_style", 0, tick) { style = it }
                 PrefSegmented("Intensité du rebond", listOf("Aucun", "Normal", "Élevé", "Max"), "bounce", 1, tick) { bounce = it }
+                Hint("Le rebond agit sur les styles Fruit et Élastique. Robot avance par crans, Doux glisse lentement.")
                 SectionTitle("Durée de l'animation")
                 NCard {
                     NumberSlider("Durée", ms * 100 / 380, 40, 210, " %", step = 10, onChange = {
@@ -638,6 +626,13 @@ fun AppearanceScreen(onBack: () -> Unit) {
                     ColorRow("Couleur du texte", "c_text", 0xFFFFFFFF.toInt())
                     ColorRow("Couleur d'accent (point, barre)", "c_accent", 0xFFD71921.toInt())
                     ColorRow("Couleur du contour", "c_outline", 0xFFFFFFFF.toInt())
+                }
+                SectionTitle("Lueur et écran")
+                NCard {
+                    PrefSwitch("Lueur animée", "Une lumière tourne autour de la capsule au repos", "glow", false)
+                    ColorRow("Couleur de la lueur", "c_glow", 0xFFD71921.toInt())
+                    DotDivider()
+                    PrefSwitch("Protection anti-marquage", "Atténue peu à peu Island quand il reste affiché (écran OLED)", "burnin", false)
                 }
                 SectionTitle("Barre d'état")
                 StatusBarCard()

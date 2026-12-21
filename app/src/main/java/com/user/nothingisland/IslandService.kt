@@ -40,6 +40,13 @@ class IslandService : Service() {
         scope.launch(start = CoroutineStart.UNDISPATCHED) { IslandBus.flow.collect { overlay?.handle(it) } }
         watchers = Watchers(this).also { it.start() }
         running = true
+        // Cherche une mise à jour même sans ouvrir l'appli (toutes les 6 h)
+        scope.launch {
+            while (true) {
+                UpdateNotice.check()?.let { UpdateNotice.notify(this@IslandService, it) }
+                delay(6 * 60 * 60 * 1000L)
+            }
+        }
         IslandNotificationListener.instance?.resync()
     }
 
