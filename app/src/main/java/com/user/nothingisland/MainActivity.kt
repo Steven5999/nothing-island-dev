@@ -20,6 +20,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         Prefs.migrate(this)
         Fps.apply(this, window)
+        Thread { Sfx.warm(applicationContext) }.start()   // prépare les sons de l'appli sans ralentir le démarrage
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),

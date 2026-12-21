@@ -75,14 +75,19 @@ fun SubScreen(
 }
 
 @Composable
-fun FloatingAction(text: String, icon: ImageVector, onClick: () -> Unit) = Button(
-    onClick = onClick, shape = RoundedCornerShape(50),
-    colors = ButtonDefaults.buttonColors(containerColor = NWhite, contentColor = Color.Black),
-    contentPadding = PaddingValues(horizontal = 28.dp, vertical = 16.dp),
-) {
-    Icon(icon, null, modifier = Modifier.size(22.dp))
-    Spacer(Modifier.width(10.dp))
-    Text(text.uppercase(), fontFamily = dotFont(), fontSize = 14.sp)
+fun FloatingAction(text: String, icon: ImageVector, onClick: () -> Unit) {
+    val ctx = LocalContext.current
+    val src = remember { MutableInteractionSource() }
+    Button(
+        onClick = { Haptics.pulse(ctx, "app"); Sfx.play(ctx, Sfx.TAP); onClick() },
+        modifier = Modifier.pressScale(src), interactionSource = src, shape = RoundedCornerShape(50),
+        colors = ButtonDefaults.buttonColors(containerColor = NWhite, contentColor = Color.Black),
+        contentPadding = PaddingValues(horizontal = 28.dp, vertical = 16.dp),
+    ) {
+        Icon(icon, null, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(10.dp))
+        Text(text.uppercase(), fontFamily = dotFont(), fontSize = 14.sp)
+    }
 }
 
 @Composable
@@ -104,8 +109,12 @@ fun Hint(text: String) = Text(
 )
 
 @Composable
-fun ResetButton(label: String = "Réinitialiser", onClick: () -> Unit) = TextButton(onClick = onClick) {
-    Text(label.uppercase(), fontFamily = dotFont(), color = NGray, fontSize = 12.sp)
+fun ResetButton(label: String = "Réinitialiser", onClick: () -> Unit) {
+    val ctx = LocalContext.current
+    val src = remember { MutableInteractionSource() }
+    TextButton(onClick = { Sfx.play(ctx, Sfx.TAP); onClick() }, modifier = Modifier.pressScale(src), interactionSource = src) {
+        Text(label.uppercase(), fontFamily = dotFont(), color = NGray, fontSize = 12.sp)
+    }
 }
 
 /** Curseur avec boutons − / + , valeur affichée et action de remise à zéro (ex. « Centrer »). */
@@ -125,7 +134,7 @@ fun NumberSlider(
             if (resetLabel != null && onReset != null) {
                 Text(
                     resetLabel.uppercase(), fontFamily = dotFont(), color = NRed, fontSize = 12.sp,
-                    modifier = Modifier.clickable { Haptics.pulse(ctx, "app"); onReset() }.padding(8.dp),
+                    modifier = Modifier.clickable { Haptics.pulse(ctx, "app"); Sfx.play(ctx, Sfx.TAP); onReset() }.padding(8.dp),
                 )
             }
         }
@@ -501,10 +510,12 @@ fun AnimationsScreen(onBack: () -> Unit) {
                     PrefToggle("Effet au toucher", "La capsule s'enfonce puis rebondit quand tu appuies dessus", "press_fx", true, tick) { press = it }
                     DotDivider()
                     PrefToggle("Réduire les animations", "Plus court, sans rebond ni effets. Utile si le mouvement gêne.", "reduce_anim", false, tick) { reduce = it }
+                    DotDivider()
+                    PrefToggle("Sons de l'application", "Petits bips sur les boutons et les interrupteurs (pas dans l'île)", "sfx_app", true, tick) { if (it) Sfx.preview(ctx) }
                 }
             }
             ResetButton {
-                resetPrefs(ctx, listOf("anim_ms", "bounce", "anim_style", "reduce_anim", "fx_level", "press_fx"))
+                resetPrefs(ctx, listOf("anim_ms", "bounce", "anim_style", "reduce_anim", "fx_level", "press_fx", "sfx_app"))
                 ms = 380; style = 0; bounce = 1; fx = 1; reduce = false; press = true; tick++
             }
         }

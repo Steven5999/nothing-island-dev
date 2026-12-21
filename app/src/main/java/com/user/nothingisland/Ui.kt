@@ -104,8 +104,12 @@ fun SectionTitle(t: String) = Row(Modifier.padding(start = 8.dp, top = 26.dp, bo
 /** Carte Nothing : fond noir doux, fin liseré, et entrée en fondu + glissement la première fois qu'elle apparaît. */
 @Composable
 fun NCard(content: @Composable ColumnScope.() -> Unit) {
-    val a = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { a.animateTo(1f, tween(460, easing = FastOutSlowInEasing)) }
+    // rememberSaveable survit au défilement d'une liste : la carte ne rejoue pas son entrée quand on remonte
+    var played by rememberSaveable { mutableStateOf(false) }
+    val a = remember { Animatable(if (played) 1f else 0f) }
+    LaunchedEffect(Unit) {
+        if (!played) { a.animateTo(1f, tween(460, easing = FastOutSlowInEasing)); played = true }
+    }
     val shape = RoundedCornerShape(26.dp)
     Column(
         Modifier.fillMaxWidth()
@@ -132,7 +136,7 @@ fun PulseDot(size: Dp = 10.dp, color: Color = NRed, active: Boolean = true) {
 fun NSwitch(checked: Boolean, onChange: (Boolean) -> Unit) {
     val ctx = LocalContext.current
     Switch(
-        checked, { Haptics.pulse(ctx, "app"); onChange(it) },
+        checked, { Haptics.pulse(ctx, "app"); Sfx.play(ctx, if (it) Sfx.ON else Sfx.OFF); onChange(it) },
         colors = SwitchDefaults.colors(
             checkedThumbColor = Color.White, checkedTrackColor = NRed, checkedBorderColor = NRed,
             uncheckedThumbColor = NGray, uncheckedTrackColor = Color(0xFF1E1E1E), uncheckedBorderColor = NLine,
@@ -146,16 +150,26 @@ fun DotDivider() = Canvas(Modifier.fillMaxWidth().height(3.dp)) {
         pathEffect = PathEffect.dashPathEffect(floatArrayOf(1f, 14f)))
 }
 
-/** Clic avec retour tactile : l'élément s'enfonce puis rebondit. */
+/** Animation d'appui : l'élément s'enfonce (et s'atténue légèrement) puis rebondit. Respecte « Réduire les animations ». */
 @Composable
-fun Modifier.bounceClick(onClick: () -> Unit): Modifier {
-    val src = remember { MutableInteractionSource() }
+fun Modifier.pressScale(src: MutableInteractionSource): Modifier {
+    val ctx = LocalContext.current
+    val reduce = remember { Prefs.bool(ctx, "reduce_anim", false) }
     val pressed by src.collectIsPressedAsState()
     val s by animateFloatAsState(
-        if (pressed) 0.9f else 1f,
+        if (pressed && !reduce) 0.9f else 1f,
         spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium), label = "bounce",
     )
-    return this.graphicsLayer { scaleX = s; scaleY = s }.clickable(interactionSource = src, indication = null, onClick = onClick)
+    // Lecture de `s` dans le bloc graphicsLayer : l'animation ne déclenche aucune recomposition
+    return this.graphicsLayer { scaleX = s; scaleY = s; alpha = (0.7f + 3f * (s - 0.9f)).coerceIn(0.7f, 1f) }
+}
+
+/** Clic avec retour tactile : animation d'appui + petit son (réglage « Sons de l'application »). */
+@Composable
+fun Modifier.bounceClick(onClick: () -> Unit): Modifier {
+    val ctx = LocalContext.current
+    val src = remember { MutableInteractionSource() }
+    return this.pressScale(src).clickable(interactionSource = src, indication = null) { Sfx.play(ctx, Sfx.TAP); onClick() }
 }
 
 @Composable
@@ -381,7 +395,7 @@ fun ColorRow(label: String, key: String, def: Int) {
             val sc by animateFloatAsState(if (c == sel) 1.2f else 1f, spring(dampingRatio = 0.45f, stiffness = 500f), label = "col")
             Box(Modifier.size(32.dp).graphicsLayer { scaleX = sc; scaleY = sc }.clip(CircleShape).background(Color(c))
                 .border(if (c == sel) 2.dp else 1.dp, if (c == sel) NWhite else NLine, CircleShape)
-                .clickable { if (sel != c) Haptics.pulse(ctx, "app"); sel = c; Prefs.putInt(ctx, key, c); IslandService.overlay?.applyStyle() })
+                .clickable { if (sel != c) { Haptics.pulse(ctx, "app"); Sfx.play(ctx, Sfx.TAP) }; sel = c; Prefs.putInt(ctx, key, c); IslandService.overlay?.applyStyle() })
         }
     }
 }

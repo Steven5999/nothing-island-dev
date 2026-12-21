@@ -23,6 +23,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -201,9 +202,11 @@ fun ScrambleText(
     val ctx = LocalContext.current
     val instant = remember { Prefs.bool(ctx, "reduce_anim", false) }
     val rnd = remember { java.util.Random() }
-    var shown by remember { mutableStateOf(if (instant) AnnotatedString(text) else scrambleFrame(text, -1f, color, rnd)) }
+    // Déjà décodé (ex. titre de section revenu à l'écran en défilant) : on affiche le texte tel quel, sans rejouer l'effet
+    var done by rememberSaveable(text) { mutableStateOf(false) }
+    var shown by remember { mutableStateOf(if (instant || done) AnnotatedString(text) else scrambleFrame(text, -1f, color, rnd)) }
     LaunchedEffect(text) {
-        if (instant) { shown = AnnotatedString(text); return@LaunchedEffect }
+        if (instant || done) { shown = AnnotatedString(text); return@LaunchedEffect }
         if (delayMs > 0) delay(delayMs.toLong())
         val steps = (durationMs / 34).coerceAtLeast(8)
         for (s in 0..steps) {
@@ -211,6 +214,7 @@ fun ScrambleText(
             delay(34)
         }
         shown = AnnotatedString(text)
+        done = true
     }
     Text(
         shown, modifier = modifier, color = color, fontSize = fontSize, fontWeight = fontWeight,
