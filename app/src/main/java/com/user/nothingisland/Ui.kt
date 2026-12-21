@@ -40,6 +40,7 @@ import androidx.core.graphics.drawable.toBitmap
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -162,20 +163,49 @@ fun Modifier.bounceClick(onClick: () -> Unit): Modifier {
         .clickable(interactionSource = src, indication = null) { Sfx.play(ctx); onClick() }
 }
 
+/** Triangle « play » : à chaque appui, il bondit vers la droite et lance une onde. */
+@Composable
+fun PlayIcon(trigger: Int, tint: Color, size: Dp) {
+    val ctx = LocalContext.current
+    val t = remember { Animatable(1f) }
+    LaunchedEffect(trigger) {
+        if (trigger > 0 && !Prefs.bool(ctx, "reduce_anim", false)) {
+            t.snapTo(0f); t.animateTo(1f, tween(520, easing = FastOutSlowInEasing))
+        }
+    }
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        // L'onde dépasse de l'icône ; au repos (t = 1) elle est invisible
+        Canvas(Modifier.fillMaxSize()) {
+            if (t.value < 1f) drawCircle(tint.copy(alpha = 1f - t.value), this.size.minDimension * (0.4f + 0.6f * t.value), style = Stroke(2.dp.toPx()))
+        }
+        Icon(Icons.Rounded.PlayArrow, null, tint = tint, modifier = Modifier.fillMaxSize().graphicsLayer {
+            val k = kotlin.math.sin(t.value * Math.PI.toFloat())
+            scaleX = 1f + 0.45f * k; scaleY = 1f + 0.45f * k; translationX = 4.dp.toPx() * k
+        })
+    }
+}
+
 @Composable
 fun RoundBtn(icon: ImageVector, tint: Color = NRed, onClick: () -> Unit) {
     // Bouton gris animé : il s'enfonce en ressort, vire au rouge sombre et l'icône (surtout « play ») gonfle
     val src = remember { MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
     val ctx = LocalContext.current
+    val play = icon == Icons.Rounded.PlayArrow
+    var taps by remember { mutableIntStateOf(0) }
     val sc by animateFloatAsState(if (pressed) 0.84f else 1f, spring(dampingRatio = 0.4f, stiffness = 520f), label = "rbScale")
     val bgc by animateColorAsState(if (pressed) Color(0xFF3A1417) else Color(0xFF1C1C1C), tween(140), label = "rbBg")
-    val ic by animateFloatAsState(if (pressed) (if (icon == Icons.Rounded.PlayArrow) 1.35f else 1.15f) else 1f, spring(dampingRatio = 0.35f, stiffness = 600f), label = "rbIcon")
+    val ic by animateFloatAsState(if (pressed) 1.15f else 1f, spring(dampingRatio = 0.35f, stiffness = 600f), label = "rbIcon")
     Box(
         Modifier.size(44.dp).graphicsLayer { scaleX = sc; scaleY = sc }.clip(CircleShape).background(bgc)
-            .clickable(interactionSource = src, indication = null) { Sfx.play(ctx); onClick() },
+            .clickable(interactionSource = src, indication = null) {
+                Sfx.play(ctx, if (play) R.raw.sfx_menu else R.raw.sfx_tap); taps++; onClick()
+            },
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, null, tint = tint, modifier = Modifier.size(22.dp).graphicsLayer { scaleX = ic; scaleY = ic }) }
+    ) {
+        if (play) PlayIcon(taps, tint, 22.dp)
+        else Icon(icon, null, tint = tint, modifier = Modifier.size(22.dp).graphicsLayer { scaleX = ic; scaleY = ic })
+    }
 }
 
 @Composable
@@ -295,8 +325,8 @@ fun App() {
             containerColor = NCard,
             title = { Text("MISE À JOUR", fontFamily = dotFont(), color = NWhite) },
             text = { Text("La version ${r.version} de Nothing Island est disponible.", color = NGray) },
-            confirmButton = { androidx.compose.material3.TextButton(onClick = { update = null; sub = null; tab = 3 }) { Text("Mettre à jour", color = NRed) } },
-            dismissButton = { androidx.compose.material3.TextButton(onClick = { update = null }) { Text("Plus tard", color = NGray) } },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { Sfx.play(appCtx); update = null; sub = null; tab = 3 }) { Text("Mettre à jour", color = NRed) } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { Sfx.play(appCtx); update = null }) { Text("Plus tard", color = NGray) } },
         )
     }
     Scaffold(containerColor = NBlack, bottomBar = { if (sub == null) BottomBar(tab) { tab = it } }) { pad ->
@@ -396,7 +426,7 @@ fun ColorRow(label: String, key: String, def: Int) {
             val sc by animateFloatAsState(if (c == sel) 1.2f else 1f, spring(dampingRatio = 0.45f, stiffness = 500f), label = "col")
             Box(Modifier.size(32.dp).graphicsLayer { scaleX = sc; scaleY = sc }.clip(CircleShape).background(Color(c))
                 .border(if (c == sel) 2.dp else 1.dp, if (c == sel) NWhite else NLine, CircleShape)
-                .clickable { if (sel != c) Haptics.pulse(ctx, "app"); sel = c; Prefs.putInt(ctx, key, c); IslandService.overlay?.applyStyle() })
+                .clickable { Sfx.play(ctx); if (sel != c) Haptics.pulse(ctx, "app"); sel = c; Prefs.putInt(ctx, key, c); IslandService.overlay?.applyStyle() })
         }
     }
 }
@@ -408,7 +438,7 @@ fun PermRow(name: String, desc: String, ok: Boolean, onGrant: () -> Unit) = Row(
 ) {
     TitleDesc(name, desc, Modifier.weight(1f))
     if (ok) Text("OK", fontFamily = dotFont(), color = NGray, fontSize = 16.sp)
-    else PressSource { src -> Button(onClick = onGrant, shape = RoundedCornerShape(50),
+    else PressSource { src -> val ctx = LocalContext.current; Button(onClick = { Sfx.play(ctx); onGrant() }, shape = RoundedCornerShape(50),
         colors = ButtonDefaults.buttonColors(containerColor = NRed, contentColor = Color.White), interactionSource = src, modifier = Modifier.pressScale(src)) {
         Text("ACCORDER", fontFamily = dotFont(), fontSize = 12.sp)
     } }
@@ -446,11 +476,13 @@ fun HeroCard(running: Boolean, onToggle: () -> Unit) {
 @Composable
 fun QuickChip(icon: ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val shape = RoundedCornerShape(20.dp)
+    var taps by remember { mutableIntStateOf(0) }
     Column(
-        modifier.bounceClick(onClick).clip(shape).background(NCard).border(1.dp, NLine, shape).padding(vertical = 14.dp),
+        modifier.bounceClick { taps++; onClick() }.clip(shape).background(NCard).border(1.dp, NLine, shape).padding(vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(icon, null, tint = NRed, modifier = Modifier.size(24.dp))
+        if (icon == Icons.Rounded.PlayArrow) PlayIcon(taps, NRed, 24.dp)
+        else Icon(icon, null, tint = NRed, modifier = Modifier.size(24.dp))
         Spacer(Modifier.height(6.dp))
         Text(label, fontFamily = dotFont(), color = NWhite, fontSize = 11.sp, letterSpacing = 1.sp, maxLines = 1)
     }
@@ -551,7 +583,7 @@ fun HomeScreen(onOpen: (String) -> Unit) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(label, color = NWhite, fontSize = 15.sp, modifier = Modifier.weight(1f))
                             Spacer(Modifier.width(10.dp))
-                            PressSource { src -> Button(onClick = go, shape = RoundedCornerShape(50),
+                            PressSource { src -> Button(onClick = { Sfx.play(ctx); go() }, shape = RoundedCornerShape(50),
                                 colors = ButtonDefaults.buttonColors(containerColor = NRed, contentColor = Color.White), interactionSource = src, modifier = Modifier.pressScale(src)) {
                                 Text("ACCORDER", fontFamily = dotFont(), fontSize = 12.sp)
                             } }
@@ -689,7 +721,7 @@ fun AmazonPanel(open: Boolean) {
                     stops = Amazon.STOP_CHOICES[it]; Prefs.putInt(ctx, Amazon.KEY_STOPS, stops)
                 }
                 Row(Modifier.padding(top = 12.dp)) {
-                    PressSource { src -> OutlinedButton(onClick = { Amazon.test(ctx) }, shape = RoundedCornerShape(50), interactionSource = src, modifier = Modifier.pressScale(src)) { Text("TESTER", color = NWhite, fontFamily = dotFont()) } }
+                    PressSource { src -> OutlinedButton(onClick = { Sfx.play(ctx); Amazon.test(ctx) }, shape = RoundedCornerShape(50), interactionSource = src, modifier = Modifier.pressScale(src)) { Text("TESTER", color = NWhite, fontFamily = dotFont()) } }
                 }
             }
         }
@@ -900,12 +932,13 @@ fun UpdateScreen() {
                             modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
                     }
                     Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        PressSource { src -> OutlinedButton(onClick = { check() }, enabled = !busy, shape = RoundedCornerShape(50), interactionSource = src, modifier = Modifier.pressScale(src)) {
+                        PressSource { src -> OutlinedButton(onClick = { Sfx.play(ctx); check() }, enabled = !busy, shape = RoundedCornerShape(50), interactionSource = src, modifier = Modifier.pressScale(src)) {
                             Text("VÉRIFIER", fontFamily = dotFont(), color = NWhite)
                         } }
                         release?.let { r ->
                             PressSource { src -> Button(
                                 onClick = {
+                                    Sfx.play(ctx)
                                     scope.launch {
                                         busy = true
                                         try {

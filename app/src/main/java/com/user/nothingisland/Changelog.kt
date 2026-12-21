@@ -146,11 +146,12 @@ private val NEWS: List<News> = listOf(
 /** Section « Nouveautés » de l'onglet Mise à jour : une seule catégorie repliée, qu'on déplie d'une touche. */
 @Composable
 fun WhatsNewSection() {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     var open by remember { mutableStateOf(false) }
     SectionTitle("Nouveautés")
     NCard {
         Row(
-            Modifier.fillMaxWidth().clickable { open = !open }.padding(vertical = 14.dp),
+            Modifier.fillMaxWidth().clickable { Sfx.play(ctx); open = !open }.padding(vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
