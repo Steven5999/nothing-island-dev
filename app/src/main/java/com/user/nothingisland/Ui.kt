@@ -163,10 +163,20 @@ fun Modifier.bounceClick(onClick: () -> Unit): Modifier {
 }
 
 @Composable
-fun RoundBtn(icon: ImageVector, tint: Color = NRed, onClick: () -> Unit) = Box(
-    Modifier.size(44.dp).bounceClick(onClick).clip(CircleShape).background(Color(0xFF1C1C1C)),
-    contentAlignment = Alignment.Center,
-) { Icon(icon, null, tint = tint, modifier = Modifier.size(22.dp)) }
+fun RoundBtn(icon: ImageVector, tint: Color = NRed, onClick: () -> Unit) {
+    // Bouton gris animé : il s'enfonce en ressort, vire au rouge sombre et l'icône (surtout « play ») gonfle
+    val src = remember { MutableInteractionSource() }
+    val pressed by src.collectIsPressedAsState()
+    val ctx = LocalContext.current
+    val sc by animateFloatAsState(if (pressed) 0.84f else 1f, spring(dampingRatio = 0.4f, stiffness = 520f), label = "rbScale")
+    val bgc by animateColorAsState(if (pressed) Color(0xFF3A1417) else Color(0xFF1C1C1C), tween(140), label = "rbBg")
+    val ic by animateFloatAsState(if (pressed) (if (icon == Icons.Rounded.PlayArrow) 1.35f else 1.15f) else 1f, spring(dampingRatio = 0.35f, stiffness = 600f), label = "rbIcon")
+    Box(
+        Modifier.size(44.dp).graphicsLayer { scaleX = sc; scaleY = sc }.clip(CircleShape).background(bgc)
+            .clickable(interactionSource = src, indication = null) { Sfx.play(ctx); onClick() },
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, null, tint = tint, modifier = Modifier.size(22.dp).graphicsLayer { scaleX = ic; scaleY = ic }) }
+}
 
 @Composable
 fun TitleDesc(title: String, desc: String, modifier: Modifier = Modifier) = Column(modifier) {
@@ -624,8 +634,15 @@ fun MessagingAppsPanel(open: Boolean) {
     }
     AnimatedVisibility(open, enter = expandVertically(tween(260)) + fadeIn(tween(200)), exit = shrinkVertically(tween(220)) + fadeOut(tween(120))) {
         Column(Modifier.padding(bottom = 8.dp)) {
+            Text("Codes de connexion", color = NWhite, fontSize = 16.sp, modifier = Modifier.padding(top = 4.dp))
+            PrefSwitch("Afficher les codes", "Un code de vérification reçu s'affiche en grand avec un bouton Copier", "code_on", true)
+            DotDivider()
+            PrefSwitch("Copier automatiquement", "Le code est copié dans le presse-papiers dès qu'il arrive", "code_copy", false)
+            DotDivider()
+            PrefSwitch("Ouvrir la carte tout seul", "Sinon seule l'icône apparaît dans la capsule", "code_open", true)
+            DotDivider()
             Text("Applications de messagerie qui peuvent afficher leurs messages dans Island.", color = NGray, fontSize = 13.sp,
-                modifier = Modifier.padding(bottom = 4.dp))
+                modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
             apps.forEachIndexed { idx, (app, installed) ->
                 var on by remember(app.pkg) { mutableStateOf(Prefs.compatOn(ctx, app.pkg)) }
                 val dimA by animateFloatAsState(if (on) 1f else 0.4f, tween(250), label = "dim")

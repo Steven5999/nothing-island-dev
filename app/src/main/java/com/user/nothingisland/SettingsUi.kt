@@ -499,11 +499,13 @@ fun AnimationsScreen(onBack: () -> Unit) {
                 NCard {
                     PrefToggle("Effet au toucher", "La capsule s'enfonce puis rebondit quand tu appuies dessus", "press_fx", true, tick) { press = it }
                     DotDivider()
+                    PrefToggle("Cercle autour de la caméra", "Un arc tourne autour de la caméra quand la carte est ouverte", "cam_ring", true, tick)
+                    DotDivider()
                     PrefToggle("Réduire les animations", "Plus court, sans rebond ni effets. Utile si le mouvement gêne.", "reduce_anim", false, tick) { reduce = it }
                 }
             }
             ResetButton {
-                resetPrefs(ctx, listOf("anim_ms", "bounce", "anim_style", "reduce_anim", "fx_level", "press_fx"))
+                resetPrefs(ctx, listOf("anim_ms", "bounce", "anim_style", "reduce_anim", "fx_level", "press_fx", "cam_ring"))
                 ms = 380; style = 0; bounce = 1; fx = 1; reduce = false; press = true; tick++
             }
         }
