@@ -258,7 +258,8 @@ fun testIntegration(ctx: Context, i: Integration) = whenIslandReady(ctx) {
         Integration.PROGRESS -> CardData("60 %", "TÉLÉCHARGEMENT", "EXEMPLE", GlyphView.BOLT, compact = "60 %")
         else -> CardData(i.title.uppercase(), "EXEMPLE", null, GlyphView.DOT, compact = "EXEMPLE")
     }
-    IslandBus.emit(Signal.Live(LiveItem(i, i.title.uppercase(), "EXEMPLE", ttlMs = 6000, card = card), force = true))
+    val art = if (i == Integration.MESSAGES) AppIcons.bitmap("com.whatsapp", 96) else null
+    IslandBus.emit(Signal.Live(LiveItem(i, i.title.uppercase(), "EXEMPLE", ttlMs = 6000, card = card, art = art), force = true))
 }
 
 // ───────── App ─────────
@@ -290,6 +291,7 @@ fun App() {
                     "vibe" -> VibrationScreen(close)
                     "vis" -> VisibilityScreen(close)
                     "look" -> AppearanceScreen(close)
+                    "fps" -> FramerateScreen(close)
                     else -> when (dest.second) {
                         0 -> HomeScreen { sub = it }
                         1 -> IntegrationsScreen()
@@ -426,24 +428,17 @@ fun QuickChip(icon: ImageVector, label: String, modifier: Modifier = Modifier, o
 @Composable
 fun CompatAppsSection() {
     val ctx = LocalContext.current
-    val tiles = remember {
-        val pm = ctx.packageManager
-        CompatApps.all.map { a ->
-            val icon = runCatching { pm.getApplicationIcon(a.pkg).toBitmap(96, 96).asImageBitmap() }.getOrNull()
-            Triple(a, icon, icon != null)
-        }
-    }
+    val apps = CompatApps.all
     SectionTitle("Applications compatibles")
     NCard {
         Text("Les messages de ces applications apparaissent dans Island.", color = NGray, fontSize = 13.sp,
             modifier = Modifier.padding(top = 14.dp, bottom = 12.dp))
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            tiles.forEach { (app, icon, installed) ->
-                Column(Modifier.width(64.dp).graphicsLayer { alpha = if (installed) 1f else 0.4f }, horizontalAlignment = Alignment.CenterHorizontally) {
+            apps.forEach { app ->
+                Column(Modifier.width(64.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xFF1C1C1C)), contentAlignment = Alignment.Center) {
-                        if (icon != null) Image(icon, app.name, Modifier.size(40.dp))
-                        else Icon(Icons.Rounded.Message, app.name, tint = NGray, modifier = Modifier.size(26.dp))
+                        AppIconImage(app.pkg, 40.dp)
                     }
                     Spacer(Modifier.height(6.dp))
                     Text(app.name, fontFamily = dotFont(), color = NWhite, fontSize = 10.sp, maxLines = 1)
@@ -588,6 +583,37 @@ fun HomeScreen(onOpen: (String) -> Unit) {
                 NavRow("Visibilité", "Écran de verrouillage, par application", Icons.Rounded.Visibility) { onOpen("vis") }
                 DotDivider()
                 NavRow("Apparence", "Mini capsule, forme, contour, couleurs, musique", Icons.Rounded.Palette) { onOpen("look") }
+                DotDivider()
+                NavRow("Fréquence d'images", "Fluidité de l'appli et de l'île (Hz)", Icons.Rounded.Speed) { onOpen("fps") }
+            }
+        }
+    }
+}
+
+/** Liste des applications de messagerie : se déplie sous la ligne « Messages » (icône réglages). */
+@Composable
+fun MessagingAppsPanel(open: Boolean) {
+    val ctx = LocalContext.current
+    val pm = ctx.packageManager
+    val apps = remember {
+        CompatApps.all.map { a -> a to runCatching { pm.getApplicationInfo(a.pkg, 0); true }.getOrDefault(false) }
+    }
+    AnimatedVisibility(open, enter = expandVertically(tween(260)) + fadeIn(tween(200)), exit = shrinkVertically(tween(220)) + fadeOut(tween(120))) {
+        Column(Modifier.padding(bottom = 8.dp)) {
+            Text("Applications de messagerie qui peuvent afficher leurs messages dans Island.", color = NGray, fontSize = 13.sp,
+                modifier = Modifier.padding(bottom = 4.dp))
+            apps.forEachIndexed { idx, (app, installed) ->
+                var on by remember(app.pkg) { mutableStateOf(Prefs.compatOn(ctx, app.pkg)) }
+                val dimA by animateFloatAsState(if (on) 1f else 0.4f, tween(250), label = "dim")
+                Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(44.dp).graphicsLayer { alpha = dimA }.clip(RoundedCornerShape(14.dp)).background(Color(0xFF1C1C1C)), contentAlignment = Alignment.Center) {
+                        AppIconImage(app.pkg, 34.dp)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    TitleDesc(app.name, if (installed) "Installée" else "Non installée", Modifier.weight(1f).graphicsLayer { alpha = dimA })
+                    NSwitch(on) { on = it; Prefs.putCompatOn(ctx, app.pkg, it) }
+                }
+                if (idx < apps.lastIndex) DotDivider()
             }
         }
     }
@@ -599,6 +625,7 @@ fun IntegrationsScreen() {
     val ctx = LocalContext.current
     var master by remember { mutableStateOf(Prefs.bool(ctx, "integrations_master")) }
     var order by remember { mutableStateOf(Prefs.order(ctx)) }
+    var msgOpen by remember { mutableStateOf(false) }
 
     fun move(i: Int, dir: Int) {
         val j = i + dir
@@ -631,6 +658,10 @@ fun IntegrationsScreen() {
                         }
                         Spacer(Modifier.width(12.dp))
                         TitleDesc(i.title, i.desc, Modifier.weight(1f).graphicsLayer { alpha = dimA })
+                        if (i == Integration.MESSAGES) {
+                            RoundBtn(Icons.Rounded.Settings, if (msgOpen) NWhite else NRed) { msgOpen = !msgOpen }
+                            Spacer(Modifier.width(6.dp))
+                        }
                         RoundBtn(Icons.Rounded.PlayArrow) { testIntegration(ctx, i) }
                         Spacer(Modifier.width(6.dp))
                         NSwitch(on) { on = it; Prefs.putIntegrationOn(ctx, i, it) }
@@ -641,32 +672,8 @@ fun IntegrationsScreen() {
                                 modifier = Modifier.size(32.dp).bounceClick { Haptics.pulse(ctx, "app"); move(idx, 1) })
                         }
                     }
+                    if (i == Integration.MESSAGES) MessagingAppsPanel(msgOpen)
                     if (idx < order.lastIndex) DotDivider()
-                }
-            }
-        }
-        item {
-            SectionTitle("Applications de messagerie")
-            Text("Choisis quelles applications de messagerie peuvent afficher leurs messages dans Island.", color = NGray, fontSize = 13.sp,
-                modifier = Modifier.padding(start = 8.dp, end = 8.dp, bottom = 10.dp))
-            val pm = ctx.packageManager
-            val apps = remember {
-                CompatApps.all.map { a -> a to runCatching { pm.getApplicationIcon(a.pkg).toBitmap(96, 96).asImageBitmap() }.getOrNull() }
-            }
-            NCard {
-                apps.forEachIndexed { idx, (app, icon) ->
-                    var on by remember(app.pkg) { mutableStateOf(Prefs.compatOn(ctx, app.pkg)) }
-                    val dimA by animateFloatAsState(if (on && icon != null) 1f else 0.4f, tween(250), label = "dim")
-                    Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(44.dp).graphicsLayer { alpha = dimA }.clip(RoundedCornerShape(14.dp)).background(Color(0xFF1C1C1C)), contentAlignment = Alignment.Center) {
-                            if (icon != null) Image(icon, app.name, Modifier.size(34.dp))
-                            else Icon(Icons.Rounded.Message, app.name, tint = NGray, modifier = Modifier.size(24.dp))
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        TitleDesc(app.name, if (icon != null) "Installée" else "Non installée", Modifier.weight(1f).graphicsLayer { alpha = dimA })
-                        NSwitch(on) { on = it; Prefs.putCompatOn(ctx, app.pkg, it) }
-                    }
-                    if (idx < apps.lastIndex) DotDivider()
                 }
             }
         }

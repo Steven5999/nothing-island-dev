@@ -704,3 +704,36 @@ fun StatusBarCard() {
         }
     }
 }
+
+
+@Composable
+fun FramerateScreen(onBack: () -> Unit) {
+    val ctx = LocalContext.current
+    val rates = remember { Fps.available(ctx) }
+    val labels = remember(rates) { listOf("Auto") + rates.map { "$it Hz" } }
+    var sel by remember {
+        val saved = Fps.saved(ctx)
+        mutableIntStateOf(if (saved <= 0) 0 else (rates.indexOf(saved).takeIf { it >= 0 }?.plus(1) ?: 0))
+    }
+    SubScreen("Fréquence d'images", onBack) {
+        item {
+            Spacer(Modifier.height(16.dp))
+            NCard {
+                Row(Modifier.padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Speed, null, tint = NRed)
+                    Spacer(Modifier.width(14.dp))
+                    TitleDesc("Fluidité", "Une fréquence élevée rend les animations plus fluides ; une fréquence basse économise la batterie.")
+                }
+            }
+            SectionTitle("Fréquence")
+            Segmented(labels, sel) {
+                sel = it
+                Fps.save(ctx, if (it == 0) 0 else rates[it - 1])
+                Fps.applyNow(ctx)
+            }
+            Hint(if (rates.size <= 1) "Cet écran ne propose qu'une seule fréquence."
+                 else "Auto utilise la plus haute fréquence de l'écran (${rates.last()} Hz). Le système peut l'ajuster selon l'écran.")
+            ResetButton { Fps.save(ctx, 0); sel = 0; Fps.applyNow(ctx) }
+        }
+    }
+}

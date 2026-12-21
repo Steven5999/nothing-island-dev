@@ -1012,6 +1012,13 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         updateLimits()
     }
 
+    /** Réapplique la fréquence d'images choisie, sans recréer l'île. */
+    fun applyFps() {
+        if (!::params.isInitialized) return
+        params.preferredRefreshRate = Fps.target(ctx)
+        if (attached) runCatching { wm.updateViewLayout(root, params) }
+    }
+
     fun attach() {
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
@@ -1021,8 +1028,8 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
             PixelFormat.TRANSLUCENT,
         )
         lp.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-        // Demande la fréquence la plus élevée de l'écran (le système reste libre de refuser)
-        dispMgr.getDisplay(Display.DEFAULT_DISPLAY)?.supportedModes?.maxOfOrNull { it.refreshRate }?.let { lp.preferredRefreshRate = it }
+        // Fréquence d'images choisie dans les réglages (automatique = la plus haute de l'écran ; le système reste libre de refuser)
+        Fps.target(ctx).takeIf { it > 0f }?.let { lp.preferredRefreshRate = it }
         lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
         params = lp
         val rot = dispMgr.getDisplay(Display.DEFAULT_DISPLAY)?.rotation ?: Surface.ROTATION_0
