@@ -109,7 +109,7 @@ class GlyphView(ctx: Context, var kind: Int) : View(ctx) {
         const val BLUETOOTH = 13; const val PLANE = 14; const val HOTSPOT = 15; const val SHIELD = 16; const val MOON = 17
         const val SUN = 18; const val CONTRAST = 19; const val ROTATE = 20; const val BELL = 21; const val USB = 22
         const val CHECK = 23; const val CROSS = 24; const val VIBRATE = 25; const val PHONE = 26; const val NAV = 27
-        const val PARCEL = 28
+        const val PARCEL = 28; const val TORCH = 29; const val SPORT = 30; const val DOWNLOAD = 31; const val CLOCK = 32
 
         /** Couleur d'une batterie selon son niveau : rouge quand elle est faible, vert quand elle est bien remplie. */
         fun batteryColor(level: Float): Int =
@@ -179,6 +179,11 @@ class GlyphView(ctx: Context, var kind: Int) : View(ctx) {
         val w = width.toFloat(); val h = height.toFloat()
         paint.color = tint; strokeP.color = tint; path.reset()
         val r = w * 0.03f
+        // Icônes d'activité animées en boucle (t va de 0 à 1)
+        val move = !Prefs.bool(context, "reduce_anim", false)
+        val t = if (move) (android.os.SystemClock.uptimeMillis() % 1400L) / 1400f else 0f
+        val wave = kotlin.math.sin(t * 2f * Math.PI.toFloat())
+        if (move && isShown && (kind == NAV || kind == HOURGLASS || kind in TORCH..CLOCK)) postInvalidateDelayed(32L)
         when (kind) {
             PLAY -> { path.moveTo(w * .37f, h * .27f); path.lineTo(w * .37f, h * .73f); path.lineTo(w * .75f, h * .5f); path.close(); c.drawPath(path, paint) }
             PAUSE -> {
@@ -349,7 +354,39 @@ class GlyphView(ctx: Context, var kind: Int) : View(ctx) {
                 c.drawLine(w * .22f, h * .38f, w * .22f, h * .62f, strokeP); c.drawLine(w * .78f, h * .38f, w * .78f, h * .62f, strokeP)
                 c.drawLine(w * .10f, h * .44f, w * .10f, h * .56f, strokeP); c.drawLine(w * .90f, h * .44f, w * .90f, h * .56f, strokeP)
             }
+            TORCH -> {
+                c.drawRoundRect(w * .40f, h * .48f, w * .60f, h * .90f, r, r, paint)
+                path.moveTo(w * .28f, h * .32f); path.lineTo(w * .72f, h * .32f); path.lineTo(w * .60f, h * .48f); path.lineTo(w * .40f, h * .48f); path.close()
+                c.drawPath(path, paint)
+                strokeP.strokeWidth = w * .07f; strokeP.alpha = (160 + 95 * wave).toInt()
+                c.drawLine(w * .50f, h * .08f, w * .50f, h * .22f, strokeP)
+                c.drawLine(w * .24f, h * .12f, w * .33f, h * .23f, strokeP); c.drawLine(w * .76f, h * .12f, w * .67f, h * .23f, strokeP)
+                strokeP.alpha = 255
+            }
+            SPORT -> {
+                c.save(); c.rotate(t * 360f, w / 2f, h / 2f)
+                strokeP.strokeWidth = w * .08f
+                c.drawCircle(w / 2f, h / 2f, w * .36f, strokeP)
+                c.drawCircle(w / 2f, h / 2f, w * .11f, paint)
+                for (k in 0 until 5) { c.drawLine(w / 2f, h * .39f, w / 2f, h * .15f, strokeP); c.rotate(72f, w / 2f, h / 2f) }
+                c.restore()
+            }
+            DOWNLOAD -> {
+                strokeP.strokeWidth = w * .09f
+                c.drawLine(w * .20f, h * .86f, w * .80f, h * .86f, strokeP)
+                c.save(); c.translate(0f, h * .10f * wave)
+                c.drawLine(w * .50f, h * .18f, w * .50f, h * .62f, strokeP)
+                c.drawLine(w * .30f, h * .44f, w * .50f, h * .64f, strokeP); c.drawLine(w * .70f, h * .44f, w * .50f, h * .64f, strokeP)
+                c.restore()
+            }
+            CLOCK -> {
+                strokeP.strokeWidth = w * .08f
+                c.drawCircle(w / 2f, h / 2f, w * .38f, strokeP)
+                c.drawLine(w / 2f, h / 2f, w * .66f, h * .50f, strokeP)
+                c.save(); c.rotate(t * 360f, w / 2f, h / 2f); c.drawLine(w / 2f, h / 2f, w / 2f, h * .22f, strokeP); c.restore()
+            }
             NAV -> {
+                c.translate(0f, h * .07f * wave)
                 // Flèche de guidage (pointe vers le haut, creusée à la base)
                 path.moveTo(w * .50f, h * .14f); path.lineTo(w * .78f, h * .82f); path.lineTo(w * .50f, h * .64f)
                 path.lineTo(w * .22f, h * .82f); path.close()
@@ -1456,7 +1493,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
                 // Le cadenas s'ouvre
                 IslandEvent.DEVICE_UNLOCKED -> capIcon.animateOpen(!reduceAnim())
                 // Batterie faible : le remplissage descend et passe du vert au rouge
-                IslandEvent.LOW_BATTERY -> d?.filter { it.isDigit() }?.toIntOrNull()?.let { pct ->
+                IslandEvent.LOW_BATTERY -> (d?.filter { it.isDigit() }?.toIntOrNull() ?: 15).let { pct ->
                     val to = (pct / 100f).coerceIn(0.02f, 1f)
                     capIcon.animateLevel((to + 0.45f).coerceAtMost(1f), to, !reduceAnim())
                 }
@@ -1522,8 +1559,9 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
                 cStats.text = cd.stats.joinToString("\n")
                 cStats.visibility = if (cd.stats.isEmpty()) View.GONE else View.VISIBLE
                 // Le bouton power est déjà à droite : l'icône d'en-tête devient alors un simple point
-                cIcon.kind = if (cd.icon == GlyphView.POWER) GlyphView.DOT else cd.icon
-                cIcon.tint = accent; cIcon.image = item?.art; cIcon.invalidate(); cIcon.visibility = View.VISIBLE
+                val own = activityIcon(item?.integration, -1)
+                cIcon.kind = if (own >= 0) own else if (cd.icon == GlyphView.POWER) GlyphView.DOT else cd.icon
+                cIcon.tint = accent; cIcon.image = if (own >= 0 && own != GlyphView.NAV) null else item?.art; cIcon.invalidate(); cIcon.visibility = View.VISIBLE
                 // Charge : batterie dont le remplissage monte et passe du rouge au vert selon le niveau
                 val charging = item?.integration == Integration.CHARGING && cd.fill >= 0f
                 if (charging) {
@@ -1541,12 +1579,13 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
                 if (!cardWasShown) liquid.fill = 0f
                 liquid.fillTo(cd.fill, !reduceAnim())
             } else {
-                capIcon.kind = cd.icon; capIcon.image = item?.art; capIcon.tint = accent; capIcon.visibility = View.VISIBLE; capIcon.invalidate()
+                val own = activityIcon(item?.integration, -1)
+                capIcon.kind = if (own >= 0) own else cd.icon; capIcon.image = if (own >= 0 && own != GlyphView.NAV) null else item?.art; capIcon.tint = accent; capIcon.visibility = View.VISIBLE; capIcon.invalidate()
                 if (item?.integration == Integration.CHARGING && cd.fill >= 0f) {
                     capIcon.kind = GlyphView.BATTERY; capIcon.animateLevel(0f, cd.fill, !reduceAnim())
                 }
                 titleTv.visibility = View.GONE
-                setSub(cd.compact ?: cd.big)
+                setSub(if (Prefs.bool(ctx, "mini_text", false)) cd.compact ?: cd.big else null)
             }
         } else if (item != null) {
             type(titleTv, item.title)
@@ -1928,12 +1967,23 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         h.postDelayed({ glow.setRunning(idleMode && Prefs.bool(ctx, "glow", false)) }, 2600)
     }
 
+    private fun activityIcon(i: Integration?, fallback: Int): Int = when (i) {
+        Integration.FLASHLIGHT -> GlyphView.TORCH
+        Integration.SPORTS -> GlyphView.SPORT
+        Integration.PROGRESS -> GlyphView.DOWNLOAD
+        Integration.CLOCK -> GlyphView.CLOCK
+        Integration.NAVIGATION -> GlyphView.NAV
+        else -> fallback
+    }
+
     /** Interpolateur d'expansion : « fruit » = ressort (rebond réglable), « robot » = mécanique, sans rebond. */
     private fun expandInterp(): android.view.animation.Interpolator {
         val bounce = Prefs.int(ctx, "bounce", 1)
         return when {
             reduceAnim() || bounce == 0 -> PathInterpolator(0.2f, 0f, 0f, 1f)
             Prefs.int(ctx, "anim_style", 0) == 1 -> PathInterpolator(0.7f, 0f, 0.3f, 1f)
+            Prefs.int(ctx, "anim_style", 0) == 2 -> OvershootInterpolator(2.6f)
+            Prefs.int(ctx, "anim_style", 0) == 3 -> PathInterpolator(0.45f, 0f, 0.15f, 1f)
             else -> SpringInterp(when (bounce) { 1 -> 6.5; 2 -> 4.5; else -> 3.0 })
         }
     }
