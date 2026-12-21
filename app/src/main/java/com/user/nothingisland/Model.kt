@@ -35,7 +35,7 @@ enum class IslandEvent(val title: String, val desc: String, val label: String, v
 
 enum class Integration(val title: String, val desc: String) {
     CALLS("Appels", "Appel entrant et appel en cours, avec Répondre / Refuser"),
-    MESSAGES("Messages", "SMS, WhatsApp, Messenger, Snapchat, Instagram, Telegram, Signal…"),
+    MESSAGES("Messages", "SMS, WhatsApp, Messenger, Snapchat, Instagram, Gmail, Telegram, Signal…"),
     MEDIA("Lecteur multimédia", "Musique, podcasts et livres audio"),
     GRAVL("Sport", "Séances et minuteurs de repos (Gravl, Strava, Garmin…)"),
     NAVIGATION("Navigation", "Guidage Google Maps et Waze"),
@@ -64,6 +64,7 @@ object CompatApps {
         CompatApp("TikTok", "com.zhiliaoapp.musically"),
         CompatApp("Messages", "com.google.android.apps.messaging"),
         CompatApp("X", "com.twitter.android"),
+        CompatApp("Gmail", "com.google.android.gm"),
     )
     /** Variantes d'une même appli (ex. WhatsApp Business) rattachées à l'appli principale, pour partager le même réglage. */
     private val aliases = mapOf(
@@ -170,6 +171,8 @@ object Prefs {
     fun putBool(c: Context, k: String, v: Boolean) = sp(c).edit().putBoolean(k, v).apply()
     fun int(c: Context, k: String, d: Int) = sp(c).getInt(k, d)
     fun putInt(c: Context, k: String, v: Int) = sp(c).edit().putInt(k, v).apply()
+    fun str(c: Context, k: String): String? = sp(c).getString(k, null)
+    fun putStr(c: Context, k: String, v: String) = sp(c).edit().putString(k, v).apply()
     fun eventOn(c: Context, e: IslandEvent) = bool(c, "ev_${e.name}")
     fun putEventOn(c: Context, e: IslandEvent, v: Boolean) = putBool(c, "ev_${e.name}", v)
     fun compatOn(c: Context, pkg: String) = bool(c, "compat_${CompatApps.main(pkg)}")

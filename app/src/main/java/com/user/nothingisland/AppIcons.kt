@@ -191,6 +191,23 @@ object AppIcons {
             "...............",
             "..............."
         ),
+        "gmail" to listOf(
+            "...............",
+            "...............",
+            ".rr.........rr.",
+            ".rrr.......rrr.",
+            ".##rr.....rr##.",
+            ".##.rr...rr.##.",
+            ".##..rr.rr..##.",
+            ".##...rrr...##.",
+            ".##....r....##.",
+            ".##.........##.",
+            ".##.........##.",
+            ".##.........##.",
+            "...............",
+            "...............",
+            "..............."
+        ),
         "generic" to listOf(
             "...............",
             "...#########...",
@@ -214,7 +231,7 @@ object AppIcons {
         "com.facebook.orca" to "messenger", "com.snapchat.android" to "snapchat", "com.instagram.android" to "instagram",
         "com.whatsapp" to "whatsapp", "org.telegram.messenger" to "telegram", "org.thoughtcrime.securesms" to "signal",
         "com.discord" to "discord", "com.zhiliaoapp.musically" to "tiktok", "com.google.android.apps.messaging" to "messages",
-        "com.twitter.android" to "x",
+        "com.twitter.android" to "x", "com.google.android.gm" to "gmail",
     )
 
     /** Nom de la grille pour un paquet (les variantes comme WhatsApp Business partagent l'icône de l'appli principale). */

@@ -75,15 +75,14 @@ fun SubScreen(
 }
 
 @Composable
-fun FloatingAction(text: String, icon: ImageVector, onClick: () -> Unit) = Button(
+fun FloatingAction(text: String, icon: ImageVector, onClick: () -> Unit) = PressSource { src -> Button(
     onClick = onClick, shape = RoundedCornerShape(50),
     colors = ButtonDefaults.buttonColors(containerColor = NWhite, contentColor = Color.Black),
-    contentPadding = PaddingValues(horizontal = 28.dp, vertical = 16.dp),
-) {
+    contentPadding = PaddingValues(horizontal = 28.dp, vertical = 16.dp), interactionSource = src, modifier = Modifier.pressScale(src)) {
     Icon(icon, null, modifier = Modifier.size(22.dp))
     Spacer(Modifier.width(10.dp))
     Text(text.uppercase(), fontFamily = dotFont(), fontSize = 14.sp)
-}
+} }
 
 @Composable
 fun NavRow(title: String, desc: String, icon: ImageVector, onClick: () -> Unit) = Row(
@@ -515,7 +514,7 @@ fun AnimationsScreen(onBack: () -> Unit) {
 fun VibrationScreen(onBack: () -> Unit) {
     val ctx = LocalContext.current
     var tick by remember { mutableIntStateOf(0) }
-    SubScreen("Vibration", onBack) {
+    SubScreen("Sons et vibrations", onBack) {
         item {
             Spacer(Modifier.height(16.dp))
             NCard {
@@ -524,6 +523,10 @@ fun VibrationScreen(onBack: () -> Unit) {
                     Spacer(Modifier.width(14.dp))
                     TitleDesc("Astuce", "Les boutons des cartes (lecteur, lampe…) n'ont pas de vibration séparée : ils suivent « Gestes ».")
                 }
+            }
+            SectionTitle("Sons")
+            NCard {
+                PrefToggle("Sons de l'application", "Petits effets sur les boutons, les interrupteurs et le menu. Muets en silencieux et vibreur.", "sfx", true, tick)
             }
             key(tick) {
                 PrefSegmented("Intensité", listOf("Non", "Légère", "Moyenne", "Forte"), "haptic_level", 1, tick) { Haptics.preview(ctx, it) }
@@ -536,7 +539,7 @@ fun VibrationScreen(onBack: () -> Unit) {
                     PrefToggle("Dans l'application", "Interrupteurs, curseurs et boutons dans les réglages", "haptic_app", true, tick)
                 }
             }
-            ResetButton { resetPrefs(ctx, listOf("haptic_level", "haptic_open", "haptic_gesture", "haptic_app")); tick++ }
+            ResetButton { resetPrefs(ctx, listOf("haptic_level", "haptic_open", "haptic_gesture", "haptic_app", "sfx")); tick++ }
         }
     }
 }
