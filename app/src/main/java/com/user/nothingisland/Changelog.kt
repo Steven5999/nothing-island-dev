@@ -66,6 +66,10 @@ private class News(val title: String, val desc: String, val visual: (@Composable
 
 private val NEWS: List<News> = listOf(
     News(
+        "Correctif Gemini",
+        "Une notification Gemini n'affiche plus l'icône de sport dans l'île.",
+    ),
+    News(
         "Nouvelles animations et alerte de mise à jour",
         "Rappels, sport et livraisons ont leur icône animée dans l'île. Les 4 styles d'expansion sont bien différents. Luminosité auto animée. Vibration à la capture d'écran. Pop-up et notification quand une version sort. Lueur et anti-marquage sont dans Apparence.",
     ),
