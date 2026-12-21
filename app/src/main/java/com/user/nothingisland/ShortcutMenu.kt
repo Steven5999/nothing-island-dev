@@ -40,6 +40,16 @@ class ShortcutMenu(private val ctx: Context, private val wm: WindowManager) {
         panel.background = GradientDrawable().apply {
             setColor(0xFF000000.toInt()); cornerRadius = dp(26).toFloat(); setStroke(dp(1), 0xFF2B2B2B.toInt())
         }
+        val battery = ctx.getSystemService(android.os.BatteryManager::class.java)
+            .getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
+        val now = java.text.SimpleDateFormat("HH:mm", java.util.Locale.FRANCE).format(java.util.Date())
+        val date = java.text.SimpleDateFormat("EEE d MMM", java.util.Locale.FRANCE).format(java.util.Date())
+        fun label(t: String, size: Float, col: Int) = TextView(ctx).apply { text = t; typeface = Fonts.dot(ctx); textSize = size; setTextColor(col) }
+        val head = LinearLayout(ctx).apply { gravity = Gravity.BOTTOM; setPadding(dp(10), 0, dp(10), dp(10)) }
+        head.addView(label(now, 28f, 0xFFFFFFFF.toInt()))
+        head.addView(label("  ● " + date.uppercase(), 11f, 0xFFD71921.toInt()), LinearLayout.LayoutParams(0, -2, 1f))
+        head.addView(label("$battery %", 14f, 0xFFB0B0B0.toInt()))
+        panel.addView(head, LinearLayout.LayoutParams(dp(68) * ids.size.coerceIn(3, 4), -2))
         var index = 0
         ids.chunked(4).forEach { line ->
             val row = LinearLayout(ctx)
@@ -71,7 +81,7 @@ class ShortcutMenu(private val ctx: Context, private val wm: WindowManager) {
                 panel.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(260).setInterpolator(OvershootInterpolator(1.4f)).start()
             }
         }
-        panel.postDelayed(autoClose, 6000)
+        panel.postDelayed(autoClose, 8000)
     }
 
     private fun cell(id: String, reduced: Boolean, onClick: () -> Unit): View = LinearLayout(ctx).apply {
@@ -79,10 +89,10 @@ class ShortcutMenu(private val ctx: Context, private val wm: WindowManager) {
         gravity = Gravity.CENTER_HORIZONTAL
         setPadding(0, 0, 0, dp(6))
         val circle = FrameLayout(ctx).apply {
-            background = GradientDrawable().apply { cornerRadius = dp(15).toFloat(); setColor(0xFF1E1E1E.toInt()) }
+            background = GradientDrawable().apply { cornerRadius = dp(15).toFloat(); setColor(0xFF141414.toInt()); setStroke(dp(1), 0x66D71921) }
             addView(ImageView(ctx).apply { setImageBitmap(Shortcuts.icon(ctx, id, dp(26))) }, FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER))
         }
-        addView(circle, LinearLayout.LayoutParams(dp(48), dp(48)))
+        addView(circle, LinearLayout.LayoutParams(dp(56), dp(56)))
         addView(TextView(ctx).apply {
             text = Shortcuts.label(ctx, id); typeface = Fonts.dot(ctx); textSize = 10f; setTextColor(0xFFFFFFFF.toInt())
             maxLines = 1; ellipsize = TextUtils.TruncateAt.END; gravity = Gravity.CENTER

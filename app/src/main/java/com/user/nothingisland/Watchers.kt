@@ -103,7 +103,7 @@ class Watchers(private val ctx: Context) {
                             if (watts > 0.05f) stats += String.format("%.1f W", watts)
                             if (temp > 0f) stats += String.format("%.1f °C", temp)
                             IslandBus.emit(Signal.Live(LiveItem(Integration.CHARGING, "$lvl %", "EN CHARGE", ttlMs = 7000,
-                                card = CardData("$lvl %", "EN CHARGE", null, GlyphView.BOLT, compact = "$lvl %", stats = stats, fill = lvl / 100f))))
+                                card = CardData("$lvl %", "EN CHARGE", runCatching { c.getSystemService(BatteryManager::class.java).computeChargeTimeRemaining() }.getOrDefault(-1L).takeIf { it > 0 }?.let { "${it / 60000} MIN RESTANTES" }, GlyphView.BOLT, compact = "$lvl %", stats = stats, fill = lvl / 100f, autoOpen = true))))
                         }
                     }
                     // Alerte de charge : à 80 % ou 100 % (réglage « Alerte de charge »), animation + vibration
