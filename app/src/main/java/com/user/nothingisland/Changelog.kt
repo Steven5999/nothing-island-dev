@@ -68,6 +68,8 @@ private val NEWS: List<News> = listOf(
     News(
         "Correctif Gemini",
         "Une notification Gemini n'affiche plus l'icône de sport dans l'île.",
+        "Alerte de charge",
+        "Island s'anime et vibre quand la batterie atteint 80 % ou 100 % pendant la charge. Choisis le niveau (ou désactive) dans Applications > Charge, via la roue de réglages.",
         "Nouvelle icône et capture qui vibre",
         "Le logo capsule devient l'icône de l'appli. La capture par double appui vibre même en silencieux. Animations de l'île allégées.",
     ),
