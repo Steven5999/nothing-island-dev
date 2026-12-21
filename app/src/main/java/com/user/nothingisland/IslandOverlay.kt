@@ -531,7 +531,7 @@ class LiquidView(ctx: Context) : View(ctx) {
         // Le dégradé n'est recréé que si le niveau, la taille ou la couleur changent (pas à chaque vague)
         if (col != gradCol || base != gradBase || h != gradH) {
             gradCol = col; gradBase = base; gradH = h
-            paint.shader = LinearGradient(0f, base, 0f, h, ColorUtils.setAlphaComponent(col, 235), ColorUtils.setAlphaComponent(col, 110), Shader.TileMode.CLAMP)
+            paint.shader = LinearGradient(0f, base, 0f, h, ColorUtils.setAlphaComponent(col, if (byLevel) 95 else 235), ColorUtils.setAlphaComponent(col, if (byLevel) 95 else 110), Shader.TileMode.CLAMP)
         }
         c.drawPath(path, paint)
     }
@@ -1497,7 +1497,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
                     if (current != null) { h.removeCallbacks(endEvent); queue.clear(); current = null }
                     pinned = it.integration
                 }
-                if (it.urgent && !s.force && it.integration != Integration.CALLS) {
+                if (it.urgent && it.integration != Integration.CALLS) {
                     history.removeAll { old -> old.title == it.title && old.subtitle == it.subtitle }
                     history.add(it)
                     if (history.size > 10) history.removeAt(0)
@@ -1510,6 +1510,8 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
                 val cd = it.card
                 if (cd != null && cd.autoOpen && it.integration != suppressedKey && (prev == null || prev.card?.label != cd.label)) {
                     expanded = true; h.removeCallbacks(collapse)
+                    // Navigation : la carte se replie seule, le guidage continue dans la capsule
+                    if (it.integration == Integration.NAVIGATION) h.postDelayed(collapse, 6000)
                 }
                 if (ttl > 0) h.postDelayed({
                     if (live[it.integration] === it) {
@@ -1787,8 +1789,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
                 // Charge : batterie dont le remplissage monte et passe du rouge au vert selon le niveau
                 val charging = item?.integration == Integration.CHARGING && cd.fill >= 0f
                 if (charging) {
-                    cIcon.kind = GlyphView.BATTERY
-                    if (cardWasShown) cIcon.animateLevel(cd.fill, cd.fill, false) else cIcon.animateLevel(0f, cd.fill, !reduceAnim())
+                    cIcon.kind = GlyphView.BOLT; cIcon.image = null
                 }
                 liquid.byLevel = charging
                 cPower.visibility = if (cd.action != null) View.VISIBLE else View.GONE
@@ -2038,12 +2039,16 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
     private fun swipeDown() {
         val key = suppressedKey ?: run {
             val last = history.lastOrNull()
-            if (current == null && last != null) showPast(last) else if (root.visibility == View.VISIBLE) nudge(dp(6))
+            if (current == null && last != null) showPast(last) else {
+                nudge(dp(6))
+                android.widget.Toast.makeText(ctx, "Aucune notification récente", android.widget.Toast.LENGTH_SHORT).show()
+            }
             return
         }
         suppressedKey = null
         val stillThere = key === current || (key is Integration && live.containsKey(key))
-        if (stillThere) { Haptics.pulse(ctx, "gesture"); render() }
+        if (stillThere) { Haptics.pulse(ctx, "gesture"); render(); return }
+        history.lastOrNull()?.let { showPast(it) }
     }
 
     private fun setSub(t: String?) {

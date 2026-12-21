@@ -235,13 +235,15 @@ class IslandNotificationListener : NotificationListenerService() {
                 val big2 = ex.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()
                 val lines = listOfNotNull(text, big2, sub2, info).map { it.trim() }.filter { it.isNotEmpty() }.distinct()
                 val dist = distRe.find(title)?.value ?: distRe.find(text.orEmpty())?.value
+                val eta = lines.firstNotNullOfOrNull { Regex("\\d+\\s*(h(\\s*\\d+)?|min)").find(it)?.value }
                 CardData(
-                    big = title.take(34),
-                    label = if ("waze" in sbn.packageName) "WAZE" else "GOOGLE MAPS",
-                    sub = lines.firstOrNull(),
+                    big = (dist ?: title).take(34),
+                    label = when { "waze" in sbn.packageName -> "WAZE"; "apps.maps" in sbn.packageName -> "GOOGLE MAPS"; else -> app },
+                    sub = eta?.uppercase(),
                     icon = GlyphView.NAV,
                     compact = (dist ?: title).take(18),
-                    body = lines.drop(1).joinToString(" · ").ifEmpty { null },
+                    body = if (dist != null && title.trim() == dist) text else title,
+                    autoOpen = true,
                 )
             }
             Integration.CLOCK, Integration.GRAVL ->

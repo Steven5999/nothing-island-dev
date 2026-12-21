@@ -453,7 +453,7 @@ fun SizePositionScreen(onBack: () -> Unit) {
                         minusIcon = Icons.Rounded.ChevronLeft, plusIcon = Icons.Rounded.ChevronRight)
                     PrefSlider("Position Y du cercle", "ring_y", Defaults.RING_Y, -30, 30, " dp", resetLabel = "Centrer", tick = tick,
                         minusIcon = Icons.Rounded.KeyboardArrowUp, plusIcon = Icons.Rounded.KeyboardArrowDown)
-                    PrefSlider("Taille du cercle", "ring_size", Defaults.RING_SIZE, -8, 30, " dp", resetLabel = "Réinitialiser", tick = tick)
+                    PrefSlider("Taille du cercle", "ring_size", Defaults.RING_SIZE, -8, 70, " dp", resetLabel = "Réinitialiser", tick = tick)
                     PrefSlider("Épaisseur du cercle", "ring_w", Defaults.RING_W, 1, 8, " dp", resetLabel = "Réinitialiser", tick = tick)
                     Spacer(Modifier.height(8.dp))
                 }
@@ -693,6 +693,11 @@ fun StatusBarCard() {
                 else "Autorisation à donner une fois depuis le PC : " + StatusBarIcons.GRANT_CMD,
                 Modifier.weight(1f))
             NSwitch(only) { if (StatusBarIcons.setPopupsHidden(ctx, it)) only = it }
+        }
+        Text("Mise en place (une seule fois) :\n1. Téléphone : Paramètres > À propos, touche 7 fois « Numéro de build ».\n2. Options pour les développeurs : active « Débogage USB ».\n3. Branche le téléphone au PC et accepte la demande.\n4. Sur le PC (adb installé), lance la commande copiée ci-dessous.\n5. Reviens ici et active l'option.", color = NWhite, modifier = Modifier.padding(vertical = 8.dp))
+        NavRow("Copier la commande", StatusBarIcons.GRANT_CMD, Icons.Rounded.Settings) {
+            ctx.getSystemService(android.content.ClipboardManager::class.java)
+                .setPrimaryClip(android.content.ClipData.newPlainText("adb", StatusBarIcons.GRANT_CMD))
         }
         DotDivider()
         NavRow("Barre d'état du téléphone", "Ouvre les réglages Android", Icons.Rounded.Settings) {
