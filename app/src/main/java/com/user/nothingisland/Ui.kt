@@ -275,7 +275,7 @@ fun testIntegration(ctx: Context, i: Integration) = whenIslandReady(ctx) {
         Integration.PROGRESS -> CardData("60 %", "TÉLÉCHARGEMENT", "EXEMPLE", GlyphView.BOLT, compact = "60 %")
         else -> CardData(i.title.uppercase(), "EXEMPLE", null, GlyphView.DOT, compact = "EXEMPLE")
     }
-    val art = if (i == Integration.MESSAGES) AppIcons.bitmap("com.whatsapp", 96) else null
+    val art = if (i == Integration.MESSAGES) AppIcons.bitmap(ctx, "com.whatsapp", 96) else null
     IslandBus.emit(Signal.Live(LiveItem(i, i.title.uppercase(), "EXEMPLE", ttlMs = 6000, card = card, art = art), force = true))
 }
 
