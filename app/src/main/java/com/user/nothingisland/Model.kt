@@ -125,6 +125,8 @@ class LiveItem(
     val stamp: Long = 0,
     val speed: Float = 1f,
     val card: CardData? = null,
+    /** Nouvelle notification : s'affiche tout de suite, sans attendre la fin de l'événement en cours. */
+    val urgent: Boolean = false,
 )
 
 sealed interface Signal {

@@ -110,6 +110,32 @@ class IslandNotificationListener : NotificationListenerService() {
         return "gemini" in txt || "bard" in txt
     }
 
+    /** Mot qui annonce un code à usage unique (français / anglais). */
+    private val codeWordRe = Regex("""(?:code|otp|v[ée]rification|verification|confirmation|connexion|s[ée]curit[ée]|mot de passe|password|passcode|one[- ]time|usage unique|login|sign[- ]?in)""", RegexOption.IGNORE_CASE)
+    /** Le code lui-même : 4 à 8 chiffres, ou 3 + 3 chiffres séparés (« 123 456 », « 123-456 »). */
+    private val codeRe = Regex("""(?<![\d.,])(\d{3}[ -]\d{3}|\d{4,8})(?![\d.,]|\s?(?:€|eur|%|h\b))""", RegexOption.IGNORE_CASE)
+
+    private fun notifText(sbn: StatusBarNotification): String {
+        val e = sbn.notification.extras
+        return listOf(Notification.EXTRA_TITLE, Notification.EXTRA_TEXT, Notification.EXTRA_BIG_TEXT)
+            .mapNotNull { e.getCharSequence(it)?.toString() }.joinToString("\n")
+    }
+
+    /** Le code de connexion contenu dans la notification, ou null s'il n'y en a pas. */
+    private fun extractCode(sbn: StatusBarNotification): String? {
+        val t = notifText(sbn)
+        if (t.length > 400 || !codeWordRe.containsMatchIn(t)) return null
+        return codeRe.find(t)?.groupValues?.get(1)
+    }
+
+    private fun copyCode(code: String) {
+        val cm = getSystemService(android.content.ClipboardManager::class.java) ?: return
+        val clip = android.content.ClipData.newPlainText("Code", code.replace(" ", "").replace("-", ""))
+        // Android 13+ : le code n'est pas montré dans l'aperçu du presse-papiers
+        clip.description.extras = android.os.PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+        runCatching { cm.setPrimaryClip(clip) }
+    }
+
     private fun integrationFor(sbn: StatusBarNotification): Integration? {
         val pkg = sbn.packageName.lowercase()
         val n = sbn.notification
@@ -131,6 +157,8 @@ class IslandNotificationListener : NotificationListenerService() {
             ongoing && deliveryPkgs.any { it in pkg } -> Integration.DELIVERY
             n.category == Notification.CATEGORY_PROGRESS ||
                 (ongoing && n.extras.getInt(Notification.EXTRA_PROGRESS_MAX) > 0) -> Integration.PROGRESS
+            // Code de connexion reçu par SMS, e-mail ou autre appli : traité comme un message, avec un bouton Copier
+            !ongoing && !summary && extractCode(sbn) != null -> Integration.MESSAGES
             (n.category == Notification.CATEGORY_MESSAGE || sbn.packageName in CompatApps.pkgs) && !ongoing && !summary -> Integration.MESSAGES
             !ongoing && (n.category == Notification.CATEGORY_REMINDER || n.category == Notification.CATEGORY_EVENT ||
                 pkg == "com.google.android.calendar") -> Integration.REMINDERS
@@ -179,13 +207,20 @@ class IslandNotificationListener : NotificationListenerService() {
         } else emptyList()
         val incoming = ex.getInt(Notification.EXTRA_CALL_TYPE) == Notification.CallStyle.CALL_TYPE_INCOMING || n.fullScreenIntent != null
         val sub = if (i == Integration.CALLS) (if (incoming) "APPEL ENTRANT" else "EN APPEL") else text
+        val code = if (i == Integration.MESSAGES) extractCode(sbn) else null
         val card = when (i) {
             // L'appel est une carte : libellé rouge, nom en grand, boutons en bas. Elle reste en Dynamic Island (qui sonne) et s'ouvre au clic.
             Integration.CALLS ->
                 CardData(title.take(40), sub, app, GlyphView.PHONE, compact = title.take(12),
                     buttons = acts, stayOpen = true, ring = incoming)
-            Integration.MESSAGES ->
-                CardData(title, "MESSAGE", app, GlyphView.DOT, compact = title.take(12), body = text)
+            // Code de connexion : la carte s'ouvre toute seule avec le code en grand et un bouton Copier
+            Integration.MESSAGES -> if (code != null)
+                CardData(code, "CODE · $app", title, GlyphView.DOT, compact = code, autoOpen = true, stayOpen = true,
+                    buttons = listOf(
+                        LiveAction("OUVRIR") { runCatching { n.contentIntent?.send() } },
+                        LiveAction("COPIER") { copyCode(code); IslandBus.emit(Signal.Clear(Integration.MESSAGES)) },
+                    ))
+            else CardData(title, "MESSAGE", app, GlyphView.DOT, compact = title.take(12), body = text)
             Integration.REMINDERS ->
                 CardData(title, "RAPPEL", app, GlyphView.HOURGLASS, compact = title.take(12), body = text)
             Integration.DELIVERY ->
@@ -216,7 +251,7 @@ class IslandNotificationListener : NotificationListenerService() {
         }
         // Messages et rappels s'effacent seuls ; appels et trajets restent tant que la notification existe
         val ttl = when (i) {
-            Integration.MESSAGES -> 8000L; Integration.REMINDERS -> 10000L
+            Integration.MESSAGES -> if (code != null) 30000L else 8000L; Integration.REMINDERS -> 10000L
             // Une notification Amazon n'est pas permanente : la carte se replie seule au bout de 15 s
             Integration.DELIVERY -> if (Amazon.isAmazon(sbn.packageName)) 15000L else 0L
             else -> 0L
@@ -226,7 +261,8 @@ class IslandNotificationListener : NotificationListenerService() {
             if (lastSig[i] == sig) return
             lastSig[i] = sig
         }
-        IslandBus.emit(Signal.Live(LiveItem(i, title.take(40), sub, pct, ttlMs = ttl, actions = acts,
+        IslandBus.emit(Signal.Live(LiveItem(i, if (code != null) code else title.take(40), sub, pct, ttlMs = ttl, actions = acts,
+            urgent = i == Integration.MESSAGES || i == Integration.REMINDERS || i == Integration.CALLS,
             open = { runCatching { n.contentIntent?.send() } }, card = card,
             art = if (i == Integration.MESSAGES) AppIcons.bitmap(sbn.packageName, 96) else null)))
     }
