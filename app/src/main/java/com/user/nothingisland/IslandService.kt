@@ -18,6 +18,7 @@ class IslandService : Service() {
 
     companion object {
         @Volatile var running = false
+        @Volatile var startGlow = false
         var overlay: IslandOverlay? = null
         @Volatile var instance: IslandService? = null
     }
@@ -55,6 +56,7 @@ class IslandService : Service() {
         myOverlay?.detach()
         val ov = IslandOverlay(this, IslandAccessibilityService.instance)
         ov.attach()
+        if (startGlow) { startGlow = false; ov.flashGlow() }
         myOverlay = ov
         overlay = ov
         if (resync) IslandNotificationListener.instance?.resync()

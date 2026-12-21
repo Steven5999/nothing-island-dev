@@ -8,7 +8,7 @@ import android.os.SystemClock
  * Animation en boucle économe : une image toutes les [frameMs] ms (au lieu de chaque rafraîchissement
  * de l'écran), et arrêt complet quand l'écran est éteint.
  */
-class Loop(private val periodMs: Long, private val frameMs: Long = 33L, private val onFrame: (Float) -> Unit) : Runnable {
+class Loop(private val periodMs: Long, private val frameMs: Long = 50L, private val onFrame: (Float) -> Unit) : Runnable {
     private var t0 = 0L
     private var running = false
 
@@ -29,12 +29,13 @@ class Loop(private val periodMs: Long, private val frameMs: Long = 33L, private 
     override fun run() {
         if (!running || paused) return
         onFrame((SystemClock.uptimeMillis() - t0) % periodMs / periodMs.toFloat())
-        h.postDelayed(this, frameMs)
+        h.postDelayed(this, if (saving) frameMs * 2 else frameMs)
     }
 
     companion object {
         private val h = Handler(Looper.getMainLooper())
         private val active = HashSet<Loop>()
+        var saving = false // économiseur de batterie : deux fois moins d'images
         var paused = false
             set(v) {
                 if (field == v) return
