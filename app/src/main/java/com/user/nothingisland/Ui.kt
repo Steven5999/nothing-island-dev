@@ -619,6 +619,42 @@ fun MessagingAppsPanel(open: Boolean) {
     }
 }
 
+/** Réglages Amazon (catégorie Trajets et livraisons) : lier l'appli, seuil d'arrêts, test. */
+@Composable
+fun AmazonPanel(open: Boolean) {
+    val ctx = LocalContext.current
+    val installed = remember { Amazon.installed(ctx) }
+    var on by remember { mutableStateOf(Amazon.linked(ctx)) }
+    var stops by remember { mutableIntStateOf(Amazon.threshold(ctx)) }
+    AnimatedVisibility(open, enter = expandVertically(tween(260)) + fadeIn(tween(200)), exit = shrinkVertically(tween(220)) + fadeOut(tween(120))) {
+        Column(Modifier.padding(bottom = 8.dp)) {
+            Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF1C1C1C)), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.Inventory2, null, tint = if (on) NRed else NWhite)
+                }
+                Spacer(Modifier.width(12.dp))
+                TitleDesc(
+                    "Lier l'application Amazon",
+                    if (installed) "Island lit les notifications de livraison d'Amazon pour afficher les infos du livreur" else "Amazon n'est pas installée sur ce téléphone",
+                    Modifier.weight(1f),
+                )
+                NSwitch(on) { on = it; Prefs.putBool(ctx, Amazon.KEY_ON, it) }
+            }
+            if (on) {
+                Text("Prévenir quand le livreur est à", color = NWhite, fontSize = 16.sp, modifier = Modifier.padding(top = 8.dp))
+                Text("La carte s'ouvre toute seule dès que le livreur est à ce nombre d'arrêts de chez toi (ou moins).", color = NGray, fontSize = 13.sp,
+                    modifier = Modifier.padding(top = 2.dp, bottom = 10.dp))
+                Segmented(Amazon.STOP_CHOICES.map { if (it == 1) "1 arrêt" else "$it arrêts" }, Amazon.STOP_CHOICES.indexOf(stops).coerceAtLeast(0)) {
+                    stops = Amazon.STOP_CHOICES[it]; Prefs.putInt(ctx, Amazon.KEY_STOPS, stops)
+                }
+                Row(Modifier.padding(top = 12.dp)) {
+                    OutlinedButton(onClick = { Amazon.test(ctx) }, shape = RoundedCornerShape(50)) { Text("TESTER", color = NWhite, fontFamily = dotFont()) }
+                }
+            }
+        }
+    }
+}
+
 // ───────── Onglet APPLICATIONS (intégrations & ordre) ─────────
 @Composable
 fun IntegrationsScreen() {
@@ -626,6 +662,7 @@ fun IntegrationsScreen() {
     var master by remember { mutableStateOf(Prefs.bool(ctx, "integrations_master")) }
     var order by remember { mutableStateOf(Prefs.order(ctx)) }
     var msgOpen by remember { mutableStateOf(false) }
+    var amzOpen by remember { mutableStateOf(false) }
 
     fun move(i: Int, dir: Int) {
         val j = i + dir
@@ -662,6 +699,10 @@ fun IntegrationsScreen() {
                             RoundBtn(Icons.Rounded.Settings, if (msgOpen) NWhite else NRed) { msgOpen = !msgOpen }
                             Spacer(Modifier.width(6.dp))
                         }
+                        if (i == Integration.DELIVERY) {
+                            RoundBtn(Icons.Rounded.Settings, if (amzOpen) NWhite else NRed) { amzOpen = !amzOpen }
+                            Spacer(Modifier.width(6.dp))
+                        }
                         RoundBtn(Icons.Rounded.PlayArrow) { testIntegration(ctx, i) }
                         Spacer(Modifier.width(6.dp))
                         NSwitch(on) { on = it; Prefs.putIntegrationOn(ctx, i, it) }
@@ -673,6 +714,7 @@ fun IntegrationsScreen() {
                         }
                     }
                     if (i == Integration.MESSAGES) MessagingAppsPanel(msgOpen)
+                    if (i == Integration.DELIVERY) AmazonPanel(amzOpen)
                     if (idx < order.lastIndex) DotDivider()
                 }
             }

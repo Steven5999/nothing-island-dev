@@ -109,6 +109,11 @@ class GlyphView(ctx: Context, var kind: Int) : View(ctx) {
         const val BLUETOOTH = 13; const val PLANE = 14; const val HOTSPOT = 15; const val SHIELD = 16; const val MOON = 17
         const val SUN = 18; const val CONTRAST = 19; const val ROTATE = 20; const val BELL = 21; const val USB = 22
         const val CHECK = 23; const val CROSS = 24; const val VIBRATE = 25; const val PHONE = 26; const val NAV = 27
+        const val PARCEL = 28
+
+        /** Couleur d'une batterie selon son niveau : rouge quand elle est faible, vert quand elle est bien remplie. */
+        fun batteryColor(level: Float): Int =
+            ColorUtils.blendARGB(0xFFD71921.toInt(), 0xFF30D158.toInt(), ((level - 0.15f) / 0.45f).coerceIn(0f, 1f))
 
         /** Icône de la capsule pour chaque événement. */
         fun forEvent(e: IslandEvent): Int = when (e) {
@@ -130,6 +135,40 @@ class GlyphView(ctx: Context, var kind: Int) : View(ctx) {
         }
     }
     var tint = Color.WHITE
+    /** Cadenas : 0 = fermé, 1 = ouvert. */
+    var open = 0f
+    /** Batterie : niveau affiché (0..1), la couleur du remplissage suit le niveau. -1 = pastille fixe. */
+    var level = -1f
+    private var fxAnim: ValueAnimator? = null
+
+    /** Le cadenas s'ouvre : l'anse se soulève et pivote. */
+    fun animateOpen(animate: Boolean, delayMs: Long = 220L) {
+        fxAnim?.cancel(); fxAnim = null
+        if (!animate) { open = 1f; invalidate(); return }
+        open = 0f; invalidate()
+        fxAnim = ValueAnimator.ofFloat(0f, 1f).apply {
+            startDelay = delayMs; duration = 520; interpolator = OvershootInterpolator(2.2f)
+            addUpdateListener { open = (it.animatedValue as Float).coerceAtLeast(0f); invalidate() }
+            start()
+        }
+    }
+
+    /** La batterie se remplit ou se vide d'un niveau à l'autre, et sa couleur passe de rouge à vert (ou l'inverse). */
+    fun animateLevel(from: Float, to: Float, animate: Boolean) {
+        fxAnim?.cancel(); fxAnim = null
+        if (!animate) { level = to; invalidate(); return }
+        level = from; invalidate()
+        fxAnim = ValueAnimator.ofFloat(from, to).apply {
+            startDelay = 180; duration = 1100; interpolator = DecelerateInterpolator(1.6f)
+            addUpdateListener { level = it.animatedValue as Float; invalidate() }
+            start()
+        }
+    }
+
+    fun clearFx() { fxAnim?.cancel(); fxAnim = null; open = 0f; level = -1f }
+
+    override fun onDetachedFromWindow() { fxAnim?.cancel(); fxAnim = null; super.onDetachedFromWindow() }
+
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val strokeP = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
     private val path = Path()
@@ -174,14 +213,32 @@ class GlyphView(ctx: Context, var kind: Int) : View(ctx) {
                 strokeP.strokeWidth = w * .08f
                 c.drawRoundRect(w * .14f, h * .30f, w * .78f, h * .70f, w * .08f, w * .08f, strokeP)
                 c.drawRoundRect(w * .81f, h * .43f, w * .88f, h * .57f, r, r, paint)
-                c.drawRoundRect(w * .22f, h * .38f, w * .40f, h * .62f, r, r, paint)
+                if (level < 0f) c.drawRoundRect(w * .22f, h * .38f, w * .40f, h * .62f, r, r, paint)
+                else {
+                    val lv = level.coerceIn(0f, 1f)
+                    paint.color = batteryColor(lv)
+                    c.drawRoundRect(w * .22f, h * .38f, w * (.22f + .48f * lv).coerceAtLeast(.28f), h * .62f, r, r, paint)
+                    paint.color = tint
+                }
             }
             LOCK -> {
                 c.drawRoundRect(w * .24f, h * .46f, w * .76f, h * .86f, w * .07f, w * .07f, paint)
                 strokeP.strokeWidth = w * .09f
                 path.moveTo(w * .36f, h * .46f); path.lineTo(w * .36f, h * .34f)
                 path.arcTo(RectF(w * .36f, h * .14f, w * .64f, h * .54f), 180f, 180f)
-                path.lineTo(w * .64f, h * .46f); c.drawPath(path, strokeP)
+                path.lineTo(w * .64f, h * .46f)
+                // Anse : se soulève puis pivote autour de sa jambe gauche quand le cadenas s'ouvre
+                c.save()
+                c.translate(0f, -h * .07f * open)
+                c.rotate(-34f * open, w * .36f, h * .46f)
+                c.drawPath(path, strokeP)
+                c.restore()
+            }
+            PARCEL -> {
+                strokeP.strokeWidth = w * .08f; strokeP.strokeJoin = Paint.Join.ROUND
+                c.drawRoundRect(w * .18f, h * .28f, w * .82f, h * .80f, w * .06f, w * .06f, strokeP)
+                c.drawLine(w * .18f, h * .46f, w * .82f, h * .46f, strokeP)
+                c.drawRect(w * .44f, h * .28f, w * .56f, h * .46f, paint)
             }
             UPDATE -> {
                 strokeP.strokeWidth = w * .10f; strokeP.strokeJoin = Paint.Join.ROUND
@@ -328,6 +385,8 @@ class LiquidView(ctx: Context) : View(ctx) {
         }
     }
     var color = Color.RED
+    /** Charge : la couleur passe du rouge au vert selon le niveau. */
+    var byLevel = false
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val path = Path()
     private var phase = 0f
@@ -355,7 +414,8 @@ class LiquidView(ctx: Context) : View(ctx) {
             x += 6f * d
         }
         path.lineTo(w, h); path.close()
-        paint.shader = LinearGradient(0f, base, 0f, h, ColorUtils.setAlphaComponent(color, 235), ColorUtils.setAlphaComponent(color, 110), Shader.TileMode.CLAMP)
+        val col = if (byLevel) GlyphView.batteryColor(fill) else color
+        paint.shader = LinearGradient(0f, base, 0f, h, ColorUtils.setAlphaComponent(col, 235), ColorUtils.setAlphaComponent(col, 110), Shader.TileMode.CLAMP)
         c.drawPath(path, paint)
     }
 
@@ -516,6 +576,7 @@ class LimitsGuideView(ctx: Context) : View(ctx) {
 /** Égaliseur en points (4 colonnes) : les colonnes montent et descendent quand la musique joue. */
 class EqView(ctx: Context) : View(ctx) {
     var color = Color.RED
+        set(v) { field = v; invalidate() }
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var phase = 0f
     private var anim: ValueAnimator? = null
@@ -967,6 +1028,9 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         autoY = (baseCy - topH / 2f).toInt()
     }
 
+    /** Couleur du visualiseur audio : le choix de l'utilisateur, sinon la couleur par défaut (pochette ou accent). */
+    private fun eqColor(default: Int): Int = Prefs.int(ctx, "c_eq", 0).let { if (it != 0) it else default }
+
     /** Applique couleurs, contour, tailles. Appelée aussi en direct depuis les réglages. */
     fun applyStyle() {
         computeGeometry()
@@ -980,10 +1044,10 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         (dot.background as GradientDrawable).setColor(accent)
         (dot.layoutParams as? LinearLayout.LayoutParams)?.let { it.width = (dp(7) * scale).toInt().coerceAtLeast(dp(4)); it.height = it.width }
         bar.progressTintList = ColorStateList.valueOf(accent)
-        eq.color = accent
+        eq.color = eqColor(accent)
         glow.color = Prefs.int(ctx, "c_glow", 0xFFD71921.toInt()); glow.rebuild()
         mTitle.setTextColor(text); mArtist.setTextColor(sub); tLeft.setTextColor(sub); tRight.setTextColor(sub)
-        (mDot.background as GradientDrawable).setColor(accent); eqCard.color = accent; mSlider.color = accent
+        (mDot.background as GradientDrawable).setColor(accent); eqCard.color = eqColor(accent); mSlider.color = accent
         (prevBtn.getChildAt(0) as GlyphView).tint = text; (nextBtn.getChildAt(0) as GlyphView).tint = text
         (playBtn.background as GradientDrawable).setColor(accent)
         cLabel.setTextColor(accent); mLabel.setTextColor(accent)
@@ -1370,10 +1434,10 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         titleTv.visibility = View.VISIBLE
         titleTv.textSize = maxOf(8f, 12f * scale)
         artIv.visibility = View.GONE
-        capIcon.visibility = View.GONE
+        capIcon.visibility = View.GONE; capIcon.clearFx(); cIcon.clearFx()
         dot.visibility = View.VISIBLE
         eq.visibility = View.GONE
-        eq.color = accent
+        eq.color = eqColor(accent)
         mediaItem = if (isMedia) item else null
         cardItem = if (cd != null) item else null
         if (!isMedia) updateSpin(false)
@@ -1388,6 +1452,16 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
             capIcon.tint = if (off) 0xFFB0B0B0.toInt() else if (ev.type == IslandEvent.LOW_BATTERY) accent else Color.WHITE
             capIcon.visibility = View.VISIBLE; capIcon.invalidate()
             val d = ev.detail
+            when (ev.type) {
+                // Le cadenas s'ouvre
+                IslandEvent.DEVICE_UNLOCKED -> capIcon.animateOpen(!reduceAnim())
+                // Batterie faible : le remplissage descend et passe du vert au rouge
+                IslandEvent.LOW_BATTERY -> d?.filter { it.isDigit() }?.toIntOrNull()?.let { pct ->
+                    val to = (pct / 100f).coerceIn(0.02f, 1f)
+                    capIcon.animateLevel((to + 0.45f).coerceAtMost(1f), to, !reduceAnim())
+                }
+                else -> {}
+            }
             val short = d != null && d.length <= 5 && ev.type == IslandEvent.LOW_BATTERY
             if (short) setSub(d) else {
                 setSub(null)
@@ -1410,7 +1484,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
                 }
             } else { lastArt = null; artDom = 0; cardArt.setImageDrawable(null) }
             val light = if (artDom != 0 && Prefs.bool(ctx, "dynamic_color", Defaults.DYNAMIC_COLOR)) ColorUtils.blendARGB(artDom, Color.WHITE, 0.6f) else accent
-            eq.color = light; eqCard.color = light; mSlider.color = light; mLabel.setTextColor(light)
+            eq.color = eqColor(light); eqCard.color = eqColor(light); mSlider.color = light; mLabel.setTextColor(light)
             (mDot.background as GradientDrawable).setColor(light)
             dot.visibility = View.GONE
             if (expanded) {
@@ -1450,6 +1524,13 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
                 // Le bouton power est déjà à droite : l'icône d'en-tête devient alors un simple point
                 cIcon.kind = if (cd.icon == GlyphView.POWER) GlyphView.DOT else cd.icon
                 cIcon.tint = accent; cIcon.image = item?.art; cIcon.invalidate(); cIcon.visibility = View.VISIBLE
+                // Charge : batterie dont le remplissage monte et passe du rouge au vert selon le niveau
+                val charging = item?.integration == Integration.CHARGING && cd.fill >= 0f
+                if (charging) {
+                    cIcon.kind = GlyphView.BATTERY
+                    if (cardWasShown) cIcon.animateLevel(cd.fill, cd.fill, false) else cIcon.animateLevel(0f, cd.fill, !reduceAnim())
+                }
+                liquid.byLevel = charging
                 cPower.visibility = if (cd.action != null) View.VISIBLE else View.GONE
                 (cPower.background as GradientDrawable).setColor(accent)
                 cSlider.visibility = if (cd.level >= 0f) View.VISIBLE else View.GONE
@@ -1461,6 +1542,9 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
                 liquid.fillTo(cd.fill, !reduceAnim())
             } else {
                 capIcon.kind = cd.icon; capIcon.image = item?.art; capIcon.tint = accent; capIcon.visibility = View.VISIBLE; capIcon.invalidate()
+                if (item?.integration == Integration.CHARGING && cd.fill >= 0f) {
+                    capIcon.kind = GlyphView.BATTERY; capIcon.animateLevel(0f, cd.fill, !reduceAnim())
+                }
                 titleTv.visibility = View.GONE
                 setSub(cd.compact ?: cd.big)
             }

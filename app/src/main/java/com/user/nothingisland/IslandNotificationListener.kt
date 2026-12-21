@@ -105,6 +105,8 @@ class IslandNotificationListener : NotificationListenerService() {
         val summary = n.flags and Notification.FLAG_GROUP_SUMMARY != 0
         return when {
             n.category == Notification.CATEGORY_CALL -> Integration.CALLS
+            // Amazon (lié dans Applications > Trajets et livraisons) : seules les notifications de livraison passent
+            Amazon.isAmazon(pkg) -> if (Prefs.bool(this, Amazon.KEY_ON, false) && Amazon.isDelivery(sbn)) Integration.DELIVERY else null
             // Appli de messagerie désactivée dans l'onglet Applications : ses messages n'apparaissent pas dans Island
             !ongoing && pkg in CompatApps.pkgs && !Prefs.compatOn(this, pkg) -> null
             "gravl" in pkg || (ongoing && sportPkgs.any { it in pkg }) -> Integration.GRAVL
@@ -173,7 +175,8 @@ class IslandNotificationListener : NotificationListenerService() {
             Integration.REMINDERS ->
                 CardData(title, "RAPPEL", app, GlyphView.HOURGLASS, compact = title.take(12), body = text)
             Integration.DELIVERY ->
-                CardData(title, "EN COURS", app, GlyphView.BOLT, compact = title.take(12), body = text)
+                if (Amazon.isAmazon(sbn.packageName)) Amazon.card(this, title, text, Amazon.stops(sbn))
+                else CardData(title, "EN COURS", app, GlyphView.BOLT, compact = title.take(12), body = text)
             Integration.NAVIGATION -> {
                 // Maps et Waze n'ont pas le même format : on rassemble tous les champs texte de la notification
                 val sub2 = ex.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()
@@ -198,7 +201,12 @@ class IslandNotificationListener : NotificationListenerService() {
                 CardData(title, i.title.uppercase(), text, GlyphView.DOT, compact = title.take(12))
         }
         // Messages et rappels s'effacent seuls ; appels et trajets restent tant que la notification existe
-        val ttl = when (i) { Integration.MESSAGES -> 8000L; Integration.REMINDERS -> 10000L; else -> 0L }
+        val ttl = when (i) {
+            Integration.MESSAGES -> 8000L; Integration.REMINDERS -> 10000L
+            // Une notification Amazon n'est pas permanente : la carte se replie seule au bout de 15 s
+            Integration.DELIVERY -> if (Amazon.isAmazon(sbn.packageName)) 15000L else 0L
+            else -> 0L
+        }
         if (i in streaming) {
             val sig = "$title|$sub|$pct|${card.big}|${card.body}|${card.compact}"
             if (lastSig[i] == sig) return
