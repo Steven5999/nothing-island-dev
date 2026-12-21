@@ -66,6 +66,10 @@ private class News(val title: String, val desc: String, val visual: (@Composable
 
 private val NEWS: List<News> = listOf(
     News(
+        "Raccourcis, sons et Gmail",
+        "Un appui long sur Island ouvre un menu de raccourcis, à personnaliser dans Appui long. L'appli a désormais des petits sons et des boutons animés (réglage dans Sons et vibrations). Les e-mails Gmail apparaissent dans Island.",
+    ),
+    News(
         "Notifications instantanées et codes de connexion",
         "Une nouvelle notification (message, appel, rappel) s'affiche tout de suite, sans attendre la fin de l'événement en cours. Quand un code de connexion arrive par SMS ou une autre appli, une carte s'ouvre avec le code en grand et un bouton COPIER.",
     ),

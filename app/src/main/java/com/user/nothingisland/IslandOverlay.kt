@@ -893,6 +893,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         }
     }
     private var suppressedKey: Any? = null
+    private val shortcutMenu = ShortcutMenu(a11y ?: ctx, wm)
 
     // ── Style "Expressive" : pochette ronde, carte musique, lueur ──
     private var userBg = Color.BLACK
@@ -1113,7 +1114,22 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
                 }
             }
         }
-        pill.setOnLongClickListener { topLive()?.open?.invoke(); true }
+        pill.setOnLongClickListener {
+            if (!Prefs.bool(ctx, "long_menu", true)) topLive()?.open?.invoke() else openShortcutMenu()
+            true
+        }
+    }
+
+    private fun openShortcutMenu() {
+        val open = if (current == null) topLive()?.takeIf { it.integration != suppressedKey }?.open else null
+        val ids = (if (open != null) listOf("open") else emptyList()) + Shortcuts.list(ctx)
+        if (ids.isEmpty()) return
+        Haptics.pulse(ctx, "gesture")
+        Sfx.play(ctx, R.raw.sfx_menu)
+        press()
+        shortcutMenu.open(ids, params.type, params.y + root.height) { id ->
+            if (id == "open") open?.invoke() else Shortcuts.run(ctx, id) { takeScreenshot() }
+        }
     }
 
     // Dernière mesure valide du trou de la caméra en portrait : sert de secours si Android renvoie
@@ -1327,6 +1343,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
     fun detach() {
         runCatching { dispMgr.unregisterDisplayListener(dispListener) }
         hideLimits()
+        shortcutMenu.close()
         h.removeCallbacksAndMessages(null)
         animator?.cancel()
         runCatching { wm.removeView(root) }
@@ -1421,7 +1438,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
 
     // ───────── Rendu ─────────
     private fun render() {
-        if (hiddenByUser()) { hide(); return }
+        if (hiddenByUser()) { shortcutMenu.close(); hide(); return }
         var ev = current
         var item = if (ev == null) topLive() else null
         if ((ev ?: item?.integration).let { it != null && it == suppressedKey }) { ev = null; item = null }

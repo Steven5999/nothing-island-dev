@@ -24,6 +24,7 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
+        Sfx.load(this)
         setContent {
             NTheme {
                 // Animation de démarrage : l'appli n'est composée qu'au moment où elle se dévoile, pour que ses propres entrées s'animent

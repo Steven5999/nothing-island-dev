@@ -131,8 +131,10 @@ fun PulseDot(size: Dp = 10.dp, color: Color = NRed, active: Boolean = true) {
 @Composable
 fun NSwitch(checked: Boolean, onChange: (Boolean) -> Unit) {
     val ctx = LocalContext.current
+    val src = remember { MutableInteractionSource() }
     Switch(
-        checked, { Haptics.pulse(ctx, "app"); onChange(it) },
+        checked, { Haptics.pulse(ctx, "app"); Sfx.play(ctx, if (it) R.raw.sfx_on else R.raw.sfx_off); onChange(it) },
+        modifier = Modifier.pressScale(src, 0.86f), interactionSource = src,
         colors = SwitchDefaults.colors(
             checkedThumbColor = Color.White, checkedTrackColor = NRed, checkedBorderColor = NRed,
             uncheckedThumbColor = NGray, uncheckedTrackColor = Color(0xFF1E1E1E), uncheckedBorderColor = NLine,
@@ -155,7 +157,9 @@ fun Modifier.bounceClick(onClick: () -> Unit): Modifier {
         if (pressed) 0.9f else 1f,
         spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium), label = "bounce",
     )
-    return this.graphicsLayer { scaleX = s; scaleY = s }.clickable(interactionSource = src, indication = null, onClick = onClick)
+    val ctx = LocalContext.current
+    return this.graphicsLayer { scaleX = s; scaleY = s }
+        .clickable(interactionSource = src, indication = null) { Sfx.play(ctx); onClick() }
 }
 
 @Composable
@@ -306,6 +310,7 @@ fun App() {
                     "pos" -> SizePositionScreen(close)
                     "anim" -> AnimationsScreen(close)
                     "vibe" -> VibrationScreen(close)
+                    "shortcuts" -> ShortcutsScreen(close)
                     "vis" -> VisibilityScreen(close)
                     "look" -> AppearanceScreen(close)
                     "fps" -> FramerateScreen(close)
@@ -393,10 +398,10 @@ fun PermRow(name: String, desc: String, ok: Boolean, onGrant: () -> Unit) = Row(
 ) {
     TitleDesc(name, desc, Modifier.weight(1f))
     if (ok) Text("OK", fontFamily = dotFont(), color = NGray, fontSize = 16.sp)
-    else Button(onClick = onGrant, shape = RoundedCornerShape(50),
-        colors = ButtonDefaults.buttonColors(containerColor = NRed, contentColor = Color.White)) {
+    else PressSource { src -> Button(onClick = onGrant, shape = RoundedCornerShape(50),
+        colors = ButtonDefaults.buttonColors(containerColor = NRed, contentColor = Color.White), interactionSource = src, modifier = Modifier.pressScale(src)) {
         Text("ACCORDER", fontFamily = dotFont(), fontSize = 12.sp)
-    }
+    } }
 }
 
 /** Carte d'état : gros statut en police matricielle + bouton power. */
@@ -536,10 +541,10 @@ fun HomeScreen(onOpen: (String) -> Unit) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(label, color = NWhite, fontSize = 15.sp, modifier = Modifier.weight(1f))
                             Spacer(Modifier.width(10.dp))
-                            Button(onClick = go, shape = RoundedCornerShape(50),
-                                colors = ButtonDefaults.buttonColors(containerColor = NRed, contentColor = Color.White)) {
+                            PressSource { src -> Button(onClick = go, shape = RoundedCornerShape(50),
+                                colors = ButtonDefaults.buttonColors(containerColor = NRed, contentColor = Color.White), interactionSource = src, modifier = Modifier.pressScale(src)) {
                                 Text("ACCORDER", fontFamily = dotFont(), fontSize = 12.sp)
-                            }
+                            } }
                         }
                     }
                 }
@@ -595,7 +600,9 @@ fun HomeScreen(onOpen: (String) -> Unit) {
                 DotDivider()
                 NavRow("Animations", "Style, rebond, durée", Icons.Rounded.Animation) { onOpen("anim") }
                 DotDivider()
-                NavRow("Vibration", "Intensité et ce qui vibre", Icons.Rounded.Vibration) { onOpen("vibe") }
+                NavRow("Appui long", "Menu de raccourcis personnalisable", Icons.Rounded.Apps) { onOpen("shortcuts") }
+                DotDivider()
+                NavRow("Sons et vibrations", "Effets sonores, intensité, ce qui vibre", Icons.Rounded.Vibration) { onOpen("vibe") }
                 DotDivider()
                 NavRow("Visibilité", "Écran de verrouillage, par application", Icons.Rounded.Visibility) { onOpen("vis") }
                 DotDivider()
@@ -665,7 +672,7 @@ fun AmazonPanel(open: Boolean) {
                     stops = Amazon.STOP_CHOICES[it]; Prefs.putInt(ctx, Amazon.KEY_STOPS, stops)
                 }
                 Row(Modifier.padding(top = 12.dp)) {
-                    OutlinedButton(onClick = { Amazon.test(ctx) }, shape = RoundedCornerShape(50)) { Text("TESTER", color = NWhite, fontFamily = dotFont()) }
+                    PressSource { src -> OutlinedButton(onClick = { Amazon.test(ctx) }, shape = RoundedCornerShape(50), interactionSource = src, modifier = Modifier.pressScale(src)) { Text("TESTER", color = NWhite, fontFamily = dotFont()) } }
                 }
             }
         }
@@ -876,11 +883,11 @@ fun UpdateScreen() {
                             modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
                     }
                     Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedButton(onClick = { check() }, enabled = !busy, shape = RoundedCornerShape(50)) {
+                        PressSource { src -> OutlinedButton(onClick = { check() }, enabled = !busy, shape = RoundedCornerShape(50), interactionSource = src, modifier = Modifier.pressScale(src)) {
                             Text("VÉRIFIER", fontFamily = dotFont(), color = NWhite)
-                        }
+                        } }
                         release?.let { r ->
-                            Button(
+                            PressSource { src -> Button(
                                 onClick = {
                                     scope.launch {
                                         busy = true
@@ -893,8 +900,7 @@ fun UpdateScreen() {
                                     }
                                 },
                                 enabled = !busy, shape = RoundedCornerShape(50),
-                                colors = ButtonDefaults.buttonColors(containerColor = NRed, contentColor = Color.White),
-                            ) { Text("INSTALLER", fontFamily = dotFont()) }
+                                colors = ButtonDefaults.buttonColors(containerColor = NRed, contentColor = Color.White), interactionSource = src, modifier = Modifier.pressScale(src)) { Text("INSTALLER", fontFamily = dotFont()) } }
                         }
                     }
                 }
