@@ -50,6 +50,20 @@ object MessageFxDetector {
         LetterFx.BLOOM to r("#[eé]closion"), LetterFx.JITTER to r("#fr[eé]mir"), LetterFx.INK to r("#encre"),
     )
 
+    // Un iPhone qui écrit par SMS ne transmet pas l'effet : au mieux son nom (« envoyé avec l'effet Ballons »)
+    private fun sent(names: String) =
+        r("(?:sent with|envoy[eé] avec)(?: l['’]effet)?(?: de)? [«“\"]? ?(?:$names)(?: effect)? ?[»”\"]?")
+    private val screenSent = listOf(
+        ScreenFx.BALLOONS to sent("balloons?|ballons?"), ScreenFx.CONFETTI to sent("confetti|confettis"),
+        ScreenFx.FIREWORKS to sent("fireworks|feux? d['’]artifice"), ScreenFx.LASERS to sent("lasers?"),
+        ScreenFx.SPOTLIGHT to sent("spotlight|projecteur"), ScreenFx.ECHO to sent("echo|[eé]cho"),
+        ScreenFx.LOVE to sent("love|amour|c(?:œ|oe)ur"), ScreenFx.CELEBRATION to sent("celebration|c[eé]l[eé]bration|shooting star"),
+    )
+    private val letterSent = listOf(
+        LetterFx.BIG to sent("slam|loud|impact|fort"), LetterFx.SMALL to sent("gentle|doux|douceur"),
+        LetterFx.INK to sent("invisible ink|encre invisible"),
+    )
+
     // Déclenchements automatiques, comme sur iPhone
     private val screenWords = listOf(
         ScreenFx.BALLOONS to r("(joyeux|bon) anniv(ersaire)?|happy birthday"),
@@ -69,8 +83,8 @@ object MessageFxDetector {
 
     /** null = message ordinaire, sans effet. */
     fun detect(text: String): MessageFx? {
-        val sTag = screenTags.firstOrNull { it.second.containsMatchIn(text) }?.first
-        val lTag = letterTags.firstOrNull { it.second.containsMatchIn(text) }?.first
+        val sTag = (screenTags + screenSent).firstOrNull { it.second.containsMatchIn(text) }?.first
+        val lTag = (letterTags + letterSent).firstOrNull { it.second.containsMatchIn(text) }?.first
         // Une demande explicite remplace les déclenchements automatiques
         val fx = if (sTag != null || lTag != null) MessageFx(lTag, sTag) else MessageFx(
             letterWords.firstOrNull { it.second.containsMatchIn(text) }?.first,

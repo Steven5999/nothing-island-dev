@@ -406,6 +406,71 @@ fun LimitsPreview(maxWPct: Int, edge: Int, cardW: Int, cardH: Int) {
     }
 }
 
+/** Réglages du paysage, avec l'aperçu qui suit chaque changement. */
+@Composable
+private fun LandscapeSection(tick: Int, cardW: Int, cardH: Int) {
+    val ctx = LocalContext.current
+    val baseScale = Prefs.int(ctx, "size_pct", Defaults.SIZE_PCT)
+    val baseLen = Prefs.int(ctx, "len_adj", Defaults.LEN_ADJ)
+    val baseH = Prefs.int(ctx, "h_adj", Defaults.H_ADJ)
+    val baseCorner = Prefs.int(ctx, "corner_dp", 34)
+    val defMode = if (Prefs.bool(ctx, "hide_landscape", true)) 0 else 2
+    var mode by remember { mutableIntStateOf(Prefs.int(ctx, "land_mode", defMode)) }
+    var scale by remember { mutableIntStateOf(Prefs.int(ctx, "land_size_pct", baseScale)) }
+    var len by remember { mutableIntStateOf(Prefs.int(ctx, "land_len_adj", baseLen)) }
+    var hAdj by remember { mutableIntStateOf(Prefs.int(ctx, "land_h_adj", baseH)) }
+    var corner by remember { mutableIntStateOf(Prefs.int(ctx, "land_corner_dp", baseCorner)) }
+    var posY by remember { mutableIntStateOf(Prefs.int(ctx, "land_adj_y", 0)) }
+    var open by remember { mutableStateOf(false) }
+
+    LandscapePreview(mode, open, scale, len, hAdj, corner, posY, cardW, cardH)
+    Hint("Aperçu de ton écran tourné : il change en même temps que les curseurs (proportions approchées).")
+    Segmented(listOf("Au repos", "Agrandie"), if (open) 1 else 0) { open = it == 1 }
+    Spacer(Modifier.height(10.dp))
+    NCard {
+        PrefSegmented("Affichage", listOf("Masquer", "Notifs", "Toujours"), "land_mode", defMode, tick) { mode = it }
+        DotDivider()
+        PrefSlider("Position verticale", "land_adj_y", 0, -8, 60, " dp", resetLabel = "Réinitialiser", tick = tick,
+            minusIcon = Icons.Rounded.KeyboardArrowUp, plusIcon = Icons.Rounded.KeyboardArrowDown) { posY = it }
+        PrefSlider("Largeur", "land_len_adj", baseLen, -30, 150, " dp", resetLabel = "Réinitialiser", tick = tick) { len = it }
+        PrefSlider("Hauteur", "land_h_adj", baseH, -8, 16, " dp", resetLabel = "Réinitialiser", tick = tick) { hAdj = it }
+        PrefSlider("Taille globale", "land_size_pct", baseScale, 60, 140, " %", step = 5, resetLabel = "Réinitialiser", tick = tick) { scale = it }
+        PrefSlider("Arrondi (Island agrandi)", "land_corner_dp", baseCorner, 8, 40, " dp", resetLabel = "Réinitialiser", tick = tick) { corner = it }
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+/** Écran en paysage réduit : l'île (ou la carte) à l'échelle, caméra sur le côté. */
+@Composable
+private fun LandscapePreview(mode: Int, open: Boolean, scalePct: Int, len: Int, hAdj: Int, corner: Int, posY: Int, cardW: Int, cardH: Int) {
+    val cfg = LocalConfiguration.current
+    val long = maxOf(cfg.screenWidthDp, cfg.screenHeightDp).coerceAtLeast(600)
+    val short = minOf(cfg.screenWidthDp, cfg.screenHeightDp).coerceAtLeast(300)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val k = maxWidth.value / long
+        val top = maxOf(0, 8 + posY)
+        val w = if (open) minOf(cardW, long - 24) else maxOf(28, (76 * scalePct / 100) + len)
+        val h = if (open) minOf(cardH, short - top - 8) else maxOf((32 * scalePct / 100) + hAdj, 30)
+        val radius = if (open) minOf(corner, h / 2) else h / 2
+        Box(
+            Modifier.fillMaxWidth().height((short * k).dp).clip(RoundedCornerShape(18.dp)).background(Color(0xFF262626))
+                .border(1.dp, NLine, RoundedCornerShape(18.dp)),
+        ) {
+            Box(Modifier.align(Alignment.CenterStart).padding(start = 6.dp).size(9.dp).clip(CircleShape).background(Color.Black))
+            if (mode == 0) Text("Masquée en paysage", color = NGray, fontSize = 12.sp, modifier = Modifier.align(Alignment.Center))
+            else {
+                Box(
+                    Modifier.align(Alignment.TopCenter).padding(top = (top * k).dp).size((w * k).dp, (h * k).dp)
+                        .clip(RoundedCornerShape((radius * k).dp)).background(Color.Black),
+                    contentAlignment = Alignment.Center,
+                ) { Box(Modifier.size(5.dp).clip(CircleShape).background(NRed)) }
+                if (mode == 1) Text("Visible seulement pour les notifications", color = NGray, fontSize = 11.sp,
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp))
+            }
+        }
+    }
+}
+
 // ───────── Écrans ─────────
 
 @Composable
@@ -474,8 +539,10 @@ fun SizePositionScreen(onBack: () -> Unit) {
                 }
             }
             Hint("Island et les cartes ne dépassent jamais ces tailles, quel que soit le contenu. Carte par défaut : 310 × 160 dp. La position est aussi bornée pour rester dans l'écran.")
+            SectionTitle("En paysage")
+            key(tick) { LandscapeSection(tick, cardW, cardH) }
             ResetButton("Tout réinitialiser") {
-                resetPrefs(ctx, listOf("adj_x", "adj_y", "len_adj", "h_adj", "size_pct", "gap_adj", "max_w_pct", "edge_margin", "max_card_w", "max_card_h", "ring_x", "ring_y", "ring_size", "ring_w"))
+                resetPrefs(ctx, listOf("hide_landscape", "land_mode", "land_size_pct", "land_len_adj", "land_h_adj", "land_corner_dp", "land_adj_y", "adj_x", "adj_y", "len_adj", "h_adj", "size_pct", "gap_adj", "max_w_pct", "edge_margin", "max_card_w", "max_card_h", "ring_x", "ring_y", "ring_size", "ring_w"))
                 x = Defaults.ADJ_X; y = Defaults.ADJ_Y; mw = Defaults.MAX_W_PCT; edge = Defaults.EDGE_MARGIN
                 cardW = Defaults.MAX_CARD_W; cardH = Defaults.MAX_CARD_H; tick++
             }
@@ -651,19 +718,8 @@ fun AppearanceScreen(onBack: () -> Unit) {
                 NCard {
                     PrefToggle("Island au repos", "Petite pilule toujours visible autour de la caméra", "idle_pill", true, tick)
                     DotDivider()
-                    PrefSegmented("En paysage", listOf("Masquer", "Notifs", "Toujours"), "land_mode", if (Prefs.bool(ctx, "hide_landscape", true)) 0 else 2, tick)
-                    DotDivider()
                     PrefSlider("Échelle", "size_pct", Defaults.SIZE_PCT, 60, 140, " %", step = 5, resetLabel = "Réinitialiser", tick = tick) { scale = it }
                     PrefSlider("Marge autour de la caméra", "gap_adj", Defaults.GAP_ADJ, -6, 24, " dp", resetLabel = "Réinitialiser", tick = tick)
-                    Spacer(Modifier.height(8.dp))
-                }
-                SectionTitle("Taille en paysage")
-                NCard {
-                    PrefSlider("Échelle", "land_size_pct", Prefs.int(ctx, "size_pct", Defaults.SIZE_PCT), 60, 140, " %", step = 5, resetLabel = "Réinitialiser", tick = tick)
-                    PrefSlider("Largeur", "land_len_adj", Prefs.int(ctx, "len_adj", Defaults.LEN_ADJ), -30, 150, " dp", resetLabel = "Réinitialiser", tick = tick)
-                    PrefSlider("Hauteur", "land_h_adj", Prefs.int(ctx, "h_adj", Defaults.H_ADJ), -8, 16, " dp", resetLabel = "Réinitialiser", tick = tick)
-                    PrefSlider("Arrondi (Island agrandi)", "land_corner_dp", Prefs.int(ctx, "corner_dp", 34), 8, 40, " dp", resetLabel = "Réinitialiser", tick = tick)
-                    PrefSlider("Position verticale", "land_adj_y", 0, -8, 60, " dp", resetLabel = "Réinitialiser", tick = tick)
                     Spacer(Modifier.height(8.dp))
                 }
                 SectionTitle("Forme et contour")
@@ -695,7 +751,7 @@ fun AppearanceScreen(onBack: () -> Unit) {
                 }
             }
             ResetButton("Réinitialiser l'apparence") {
-                resetPrefs(ctx, listOf("idle_shape", "idle_pill", "hide_landscape", "land_mode", "land_size_pct", "land_len_adj", "land_h_adj", "land_corner_dp", "land_adj_y", "mini_text", "size_pct", "gap_adj", "corner_dp", "outline_w", "c_bg", "c_text", "c_accent", "c_outline", "glow", "c_glow", "c_eq", "dynamic_color", "spin_art", "burnin", "media_collapse")); tick++
+                resetPrefs(ctx, listOf("idle_shape", "idle_pill", "mini_text", "size_pct", "gap_adj", "corner_dp", "outline_w", "c_bg", "c_text", "c_accent", "c_outline", "glow", "c_glow", "c_eq", "dynamic_color", "spin_art", "burnin", "media_collapse")); tick++
             }
         }
     }
