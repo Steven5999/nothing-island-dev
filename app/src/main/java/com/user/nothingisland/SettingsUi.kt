@@ -422,8 +422,10 @@ private fun LandscapeSection(tick: Int, cardW: Int, cardH: Int) {
     var corner by remember { mutableIntStateOf(Prefs.int(ctx, "land_corner_dp", baseCorner)) }
     var posY by remember { mutableIntStateOf(Prefs.int(ctx, "land_adj_y", 0)) }
     var open by remember { mutableStateOf(false) }
+    var landW by remember { mutableIntStateOf(Prefs.int(ctx, "land_max_card_w", cardW)) }
+    var landH by remember { mutableIntStateOf(Prefs.int(ctx, "land_max_card_h", cardH)) }
 
-    LandscapePreview(mode, open, scale, len, hAdj, corner, posY, cardW, cardH)
+    LandscapePreview(mode, open, scale, len, hAdj, corner, posY, landW, landH)
     Hint("Aperçu de ton écran tourné : il change en même temps que les curseurs (proportions approchées).")
     Segmented(listOf("Au repos", "Agrandie"), if (open) 1 else 0) { open = it == 1 }
     Spacer(Modifier.height(10.dp))
@@ -432,10 +434,13 @@ private fun LandscapeSection(tick: Int, cardW: Int, cardH: Int) {
         DotDivider()
         PrefSlider("Position verticale", "land_adj_y", 0, -8, 60, " dp", resetLabel = "Réinitialiser", tick = tick,
             minusIcon = Icons.Rounded.KeyboardArrowUp, plusIcon = Icons.Rounded.KeyboardArrowDown) { posY = it }
-        PrefSlider("Largeur", "land_len_adj", baseLen, -30, 150, " dp", resetLabel = "Réinitialiser", tick = tick) { len = it }
+        PrefSlider("Longueur", "land_len_adj", baseLen, -30, 500, " dp", resetLabel = "Réinitialiser", tick = tick) { len = it }
         PrefSlider("Hauteur", "land_h_adj", baseH, -8, 16, " dp", resetLabel = "Réinitialiser", tick = tick) { hAdj = it }
         PrefSlider("Taille globale", "land_size_pct", baseScale, 60, 140, " %", step = 5, resetLabel = "Réinitialiser", tick = tick) { scale = it }
         PrefSlider("Arrondi (Island agrandi)", "land_corner_dp", baseCorner, 8, 40, " dp", resetLabel = "Réinitialiser", tick = tick) { corner = it }
+        DotDivider()
+        PrefSlider("Largeur agrandie", "land_max_card_w", cardW, 240, 720, " dp", step = 4, resetLabel = "Réinitialiser", tick = tick) { landW = it; open = true }
+        PrefSlider("Hauteur max agrandie", "land_max_card_h", cardH, 100, 400, " dp", step = 10, resetLabel = "Réinitialiser", tick = tick) { landH = it; open = true }
         Spacer(Modifier.height(8.dp))
     }
 }
@@ -449,7 +454,7 @@ private fun LandscapePreview(mode: Int, open: Boolean, scalePct: Int, len: Int, 
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val k = maxWidth.value / long
         val top = maxOf(0, 8 + posY)
-        val w = if (open) minOf(cardW, long - 24) else maxOf(28, (76 * scalePct / 100) + len)
+        val w = if (open) minOf(cardW, long - 24) else maxOf(28, minOf(28 + len, long - 16))
         val h = if (open) minOf(cardH, short - top - 8) else maxOf((32 * scalePct / 100) + hAdj, 30)
         val radius = if (open) minOf(corner, h / 2) else h / 2
         Box(
@@ -542,7 +547,7 @@ fun SizePositionScreen(onBack: () -> Unit) {
             SectionTitle("En paysage")
             key(tick) { LandscapeSection(tick, cardW, cardH) }
             ResetButton("Tout réinitialiser") {
-                resetPrefs(ctx, listOf("hide_landscape", "land_mode", "land_size_pct", "land_len_adj", "land_h_adj", "land_corner_dp", "land_adj_y", "adj_x", "adj_y", "len_adj", "h_adj", "size_pct", "gap_adj", "max_w_pct", "edge_margin", "max_card_w", "max_card_h", "ring_x", "ring_y", "ring_size", "ring_w"))
+                resetPrefs(ctx, listOf("hide_landscape", "land_mode", "land_size_pct", "land_len_adj", "land_h_adj", "land_corner_dp", "land_adj_y", "land_max_card_w", "land_max_card_h", "adj_x", "adj_y", "len_adj", "h_adj", "size_pct", "gap_adj", "max_w_pct", "edge_margin", "max_card_w", "max_card_h", "ring_x", "ring_y", "ring_size", "ring_w"))
                 x = Defaults.ADJ_X; y = Defaults.ADJ_Y; mw = Defaults.MAX_W_PCT; edge = Defaults.EDGE_MARGIN
                 cardW = Defaults.MAX_CARD_W; cardH = Defaults.MAX_CARD_H; tick++
             }

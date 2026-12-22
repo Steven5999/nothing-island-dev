@@ -168,7 +168,6 @@ class FxTextView(ctx: Context) : TextView(ctx) {
             val k = t - i * lag
             return if (k < 0f) 0f else sin((k % period) / period * PI).toFloat()
         }
-        val seed = Random(i * 7919 + 13)
         val color = p.color
         c.save()
         when (effect) {
@@ -177,6 +176,7 @@ class FxTextView(ctx: Context) : TextView(ctx) {
             LetterFx.SHAKE -> sin(t * 2 * PI.toFloat() * 8f + i).let { c.translate(it * 2 * d, 0f); c.rotate(it * 7f, cx, cy) }
             LetterFx.NOD -> c.translate(0f, sin(t * 2 * PI.toFloat() * 1.5f) * 4 * d)
             LetterFx.EXPLODE -> wave(1.4f).let {
+                val seed = Random(i * 7919 + 13)
                 c.translate((seed.nextFloat() - 0.5f) * 40 * d * it, (seed.nextFloat() - 0.5f) * 30 * d * it)
                 c.rotate((seed.nextFloat() - 0.5f) * 200f * it, cx, cy)
                 p.alpha = (255 * (1f - 0.8f * it)).toInt()
@@ -251,6 +251,7 @@ private class ScreenFxView(
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val seeds = List(120) { i -> Random(i * 31 + 5).let { r -> FloatArray(6) { r.nextFloat() } } }
     private var t = 0f
+    private var spot: Shader? = null
     private val total = 3.6f
     private val anim = ValueAnimator.ofFloat(0f, total).apply {
         duration = (total * 1000).toLong()
@@ -331,8 +332,8 @@ private class ScreenFxView(
             }
             ScreenFx.SPOTLIGHT -> {
                 // Tout s'assombrit sauf la zone de la carte
-                paint.shader = RadialGradient(w / 2, originY - 60 * d, 260 * d,
-                    intArrayOf(Color.TRANSPARENT, Color.TRANSPARENT, 0xEE000000.toInt()), floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP)
+                paint.shader = spot ?: RadialGradient(w / 2, originY - 60 * d, 260 * d,
+                    intArrayOf(Color.TRANSPARENT, Color.TRANSPARENT, 0xEE000000.toInt()), floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP).also { spot = it }
                 paint.alpha = a(fade()); c.drawRect(0f, 0f, w, h, paint); paint.shader = null
             }
             ScreenFx.ECHO -> {

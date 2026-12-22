@@ -51,6 +51,10 @@ private val NEWS = listOf(
     "Cadenas de déverrouillage : plus d'espace entre la boucle et le corps",
     "« Déverrouillé » et les autres états s'affichent en entier",
     "Effets de message : rejoués au retour si le téléphone était verrouillé, mentions « envoyé avec l'effet… » reconnues",
+    "Paysage : longueur jusqu'à 500 dp et taille propre de l'île agrandie",
+    "Longueur max respectée par tous les événements",
+    "Batteries : liquide rouge, orange ou vert selon le niveau",
+    "Appli plus légère et animations optimisées",
 )
 
 /** Onglet Mise à jour : présentation de l'île, nouveautés de la version et liens du projet. */
