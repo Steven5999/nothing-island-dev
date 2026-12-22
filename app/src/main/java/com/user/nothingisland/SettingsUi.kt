@@ -638,10 +638,19 @@ fun AppearanceScreen(onBack: () -> Unit) {
                 NCard {
                     PrefToggle("Island au repos", "Petite pilule toujours visible autour de la caméra", "idle_pill", true, tick)
                     DotDivider()
-                    PrefToggle("Masquer en paysage", "Cache Island pendant une vidéo en plein écran", "hide_landscape", true, tick)
+                    PrefSegmented("En paysage", listOf("Masquer", "Notifs", "Toujours"), "land_mode", if (Prefs.bool(ctx, "hide_landscape", true)) 0 else 2, tick)
                     DotDivider()
                     PrefSlider("Échelle", "size_pct", Defaults.SIZE_PCT, 60, 140, " %", step = 5, resetLabel = "Réinitialiser", tick = tick) { scale = it }
                     PrefSlider("Marge autour de la caméra", "gap_adj", Defaults.GAP_ADJ, -6, 24, " dp", resetLabel = "Réinitialiser", tick = tick)
+                    Spacer(Modifier.height(8.dp))
+                }
+                SectionTitle("Taille en paysage")
+                NCard {
+                    PrefSlider("Échelle", "land_size_pct", Prefs.int(ctx, "size_pct", Defaults.SIZE_PCT), 60, 140, " %", step = 5, resetLabel = "Réinitialiser", tick = tick)
+                    PrefSlider("Largeur", "land_len_adj", Prefs.int(ctx, "len_adj", Defaults.LEN_ADJ), -30, 150, " dp", resetLabel = "Réinitialiser", tick = tick)
+                    PrefSlider("Hauteur", "land_h_adj", Prefs.int(ctx, "h_adj", Defaults.H_ADJ), -8, 16, " dp", resetLabel = "Réinitialiser", tick = tick)
+                    PrefSlider("Arrondi (Island agrandi)", "land_corner_dp", Prefs.int(ctx, "corner_dp", 34), 8, 40, " dp", resetLabel = "Réinitialiser", tick = tick)
+                    PrefSlider("Position verticale", "land_adj_y", 0, -8, 60, " dp", resetLabel = "Réinitialiser", tick = tick)
                     Spacer(Modifier.height(8.dp))
                 }
                 SectionTitle("Forme et contour")
@@ -673,7 +682,7 @@ fun AppearanceScreen(onBack: () -> Unit) {
                 }
             }
             ResetButton("Réinitialiser l'apparence") {
-                resetPrefs(ctx, listOf("idle_shape", "idle_pill", "hide_landscape", "mini_text", "size_pct", "gap_adj", "corner_dp", "outline_w", "c_bg", "c_text", "c_accent", "c_outline", "glow", "c_glow", "c_eq", "dynamic_color", "spin_art", "burnin", "media_collapse")); tick++
+                resetPrefs(ctx, listOf("idle_shape", "idle_pill", "hide_landscape", "land_mode", "land_size_pct", "land_len_adj", "land_h_adj", "land_corner_dp", "land_adj_y", "mini_text", "size_pct", "gap_adj", "corner_dp", "outline_w", "c_bg", "c_text", "c_accent", "c_outline", "glow", "c_glow", "c_eq", "dynamic_color", "spin_art", "burnin", "media_collapse")); tick++
             }
         }
     }
