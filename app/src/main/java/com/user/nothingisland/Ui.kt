@@ -652,7 +652,7 @@ fun HomeScreen(onOpen: (String) -> Unit) {
         item {
             SectionTitle("Réglages")
             NCard {
-                NavRow("Taille et position", "Position X/Y, largeur, hauteur, centrage", Icons.Rounded.OpenWith) { onOpen("pos") }
+                NavRow("Taille et position", "Position X/Y, largeur, hauteur, paysage", Icons.Rounded.OpenWith) { onOpen("pos") }
                 DotDivider()
                 NavRow("Animations", "Style, rebond, durée", Icons.Rounded.Animation) { onOpen("anim") }
                 DotDivider()
