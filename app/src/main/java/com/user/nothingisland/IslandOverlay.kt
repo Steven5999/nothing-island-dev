@@ -1025,7 +1025,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         maxLines = 1; gravity = Gravity.END
     }
     private val cStats = TextView(ctx).apply { typeface = font; textSize = 11f; setTextColor(0xB0FFFFFF.toInt()); gravity = Gravity.END; setLineSpacing(0f, 1.1f) }
-    private val cBody = TextView(ctx).apply {
+    private val cBody = FxTextView(ctx).apply {
         typeface = font; textSize = 12f; setTextColor(0xB0FFFFFF.toInt()); maxLines = 4
         ellipsize = TextUtils.TruncateAt.END; visibility = View.GONE
     }
@@ -1498,6 +1498,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         shortcutMenu.close()
         h.removeCallbacksAndMessages(null)
         animator?.cancel()
+        ScreenFxPlayer.stop(wm)
         runCatching { wm.removeView(root) }
         attached = false
     }
@@ -1560,6 +1561,8 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
                     }
                 }, ttl)
                 if (current == null) render()
+                // Effets façon iPhone : seulement pour un nouveau message réellement affiché
+                if (it.integration == Integration.MESSAGES && (s.force || prev == null || prev.title != it.title || prev.card?.body != cd?.body)) playMessageFx(it)
             }
             is Signal.Clear -> {
                 live.remove(s.integration); testKeys.remove(s.integration)
@@ -1569,6 +1572,29 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
                 if (current == null) render()
             }
         }
+    }
+
+    private fun playMessageFx(item: LiveItem) {
+        cBody.stop()
+        if (!Prefs.bool(ctx, "msg_fx", true) || reduceAnim() || hiddenByUser() || landNotif() || !power.isInteractive) return
+        if (current != null || cardItem !== item && topLive() !== item) return
+        val card = item.card ?: return
+        val body = card.body ?: return
+        // Les codes de connexion ont des boutons : pas d'effet dessus
+        if (card.buttons.isNotEmpty()) return
+        val fx = MessageFxDetector.detect(body) ?: return
+        // La carte s'ouvre pour montrer le message, puis se replie
+        expanded = true; h.removeCallbacks(collapse)
+        render()
+        h.postDelayed(collapse, 7000)
+        h.postDelayed({
+            if (live[Integration.MESSAGES] !== item || !inCard) return@postDelayed
+            cBody.play(fx.letters)
+            fx.screen?.let {
+                val type = if (a11y != null) WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY else WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                ScreenFxPlayer.play(a11y ?: ctx, wm, type, it, body, cardTop() + dp(160))
+            }
+        }, animMs() + 200)
     }
 
     private fun sameVisual(a: LiveItem, b: LiveItem): Boolean {

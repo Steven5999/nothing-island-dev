@@ -523,11 +523,24 @@ fun AnimationsScreen(onBack: () -> Unit) {
                     DotDivider()
                     PrefToggle("Cercle autour de la caméra", "Un arc tourne autour de la caméra quand la carte est ouverte", "cam_ring", true, tick)
                     DotDivider()
+                    PrefToggle("Effets sur les messages", "Comme sur iPhone : « joyeux anniversaire », « bravo » ou #vague, #ballons… animent le message reçu", "msg_fx", true, tick)
+                    DotDivider()
                     PrefToggle("Réduire les animations", "Plus court, sans rebond ni effets. Utile si le mouvement gêne.", "reduce_anim", false, tick) { reduce = it }
                 }
             }
+            SectionTitle("Essayer un effet de message")
+            NCard {
+                val samples = LetterFx.values().map { it.title to "#" + it.tag } + ScreenFx.values().map { it.title to "#" + it.tag }
+                samples.chunked(2).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween) {
+                        row.forEach { (name, tag) ->
+                            androidx.compose.material3.TextButton(onClick = { testMessageFx(ctx, tag) }) { Text(name, color = NWhite) }
+                        }
+                    }
+                }
+            }
             ResetButton {
-                resetPrefs(ctx, listOf("anim_ms", "bounce", "anim_style", "reduce_anim", "fx_level", "press_fx", "cam_ring"))
+                resetPrefs(ctx, listOf("anim_ms", "bounce", "anim_style", "reduce_anim", "fx_level", "press_fx", "cam_ring", "msg_fx"))
                 ms = 380; style = 0; bounce = 1; fx = 1; reduce = false; press = true; tick++
             }
         }
