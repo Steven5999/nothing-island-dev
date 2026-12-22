@@ -81,20 +81,9 @@ class GlowView(ctx: Context) : View(ctx) {
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { shader = null }
 
-    var solid = false
-
     override fun onDraw(c: Canvas) {
         val w = width.toFloat(); val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
-        if (solid) {
-            val dp = resources.displayMetrics.density
-            paint.shader = null; paint.strokeWidth = dp * 4f; paint.color = color
-            paint.alpha = (190 + 65 * Math.sin(Math.toRadians(angle * 3.0))).toInt()
-            rect.set(dp * 2f, dp * 2f, w - dp * 2f, h - dp * 2f)
-            c.drawRoundRect(rect, radius, radius, paint)
-            paint.alpha = 255
-            return
-        }
         val sh = shader ?: SweepGradient(w / 2f, h / 2f, intArrayOf(0x00000000, color, 0x00000000), floatArrayOf(0f, 0.12f, 0.3f)).also { shader = it }
         m.setRotate(angle, w / 2f, h / 2f); sh.setLocalMatrix(m)
         val sp = resources.displayMetrics.density * 2.5f
@@ -930,13 +919,13 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
 
     private var flashing = false
 
-    /** Lueur rouge pendant 3 s à l'allumage. */
+    /** À l'allumage : la « lueur animée » (même dessin, même mouvement), en rouge, le temps de deux tours. */
     fun flashGlow() {
         h.postDelayed({
             flashing = true
-            glow.color = 0xFFD71921.toInt(); glow.solid = true; glow.rebuild()
+            glow.color = 0xFFD71921.toInt(); glow.rebuild()
             render()
-            h.postDelayed({ flashing = false; glow.solid = false; applyStyle(); render() }, 3000)
+            h.postDelayed({ flashing = false; applyStyle(); render() }, 5200)
         }, 400)
     }
 
@@ -1184,9 +1173,16 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         Haptics.pulse(ctx, "gesture")
         Sfx.play(ctx, R.raw.sfx_menu)
         press()
-        val y = params.y + root.height
+        // Le menu prend la place et la taille exactes de la carte réglées dans « Taille et position »
+        val y = cardTop()
+        val style = MenuStyle(
+            width = maxCardW(),
+            height = minOf(cardHPx, wm.currentWindowMetrics.bounds.height() - y - dp(8)),
+            x = baseX(), corner = cornerPx, bg = userBg,
+            text = Prefs.int(ctx, "c_text", Color.WHITE), accent = accent,
+        )
         shortcutMenu.onClose = { menuOpen = false; root.visibility = View.VISIBLE; render(); updateCamRing() }
-        shortcutMenu.open(ids, params.type, y) { id ->
+        shortcutMenu.open(ids, params.type, y, style) { id ->
             if (id == "open") open?.invoke() else Shortcuts.run(ctx, id) { takeScreenshot() }
         }
         // Menu ouvert : l'île disparaît, seul le cercle rouge reste autour de la caméra
@@ -1267,7 +1263,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         (dot.layoutParams as? LinearLayout.LayoutParams)?.let { it.width = (dp(7) * scale).toInt().coerceAtLeast(dp(4)); it.height = it.width }
         bar.progressTintList = ColorStateList.valueOf(accent)
         eq.color = eqColor(accent)
-        glow.color = Prefs.int(ctx, "c_glow", 0xFFD71921.toInt()); glow.rebuild()
+        glow.color = if (flashing) 0xFFD71921.toInt() else Prefs.int(ctx, "c_glow", 0xFFD71921.toInt()); glow.rebuild()
         mTitle.setTextColor(text); mArtist.setTextColor(sub); tLeft.setTextColor(sub); tRight.setTextColor(sub)
         (mDot.background as GradientDrawable).setColor(accent); eqCard.color = eqColor(accent); mSlider.color = accent
         (prevBtn.getChildAt(0) as GlyphView).tint = text; (nextBtn.getChildAt(0) as GlyphView).tint = text
@@ -1403,7 +1399,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
     /** Décalage horizontal de l'île par rapport au centre de l'écran (hors secousse). */
     private fun baseX(): Int {
         val lim = (screenW() / 2 - dp(24)).coerceAtLeast(0)
-        return (autoX + if (landscape) 0 else dp(Prefs.int(ctx, "adj_x", Defaults.ADJ_X))).coerceIn(-lim, lim)
+        return (autoX + dp(if (landscape) Prefs.int(ctx, "land_adj_x", 0) else Prefs.int(ctx, "adj_x", Defaults.ADJ_X))).coerceIn(-lim, lim)
     }
     private fun baseY() = maxOf(0, autoY + dp(if (landscape) Prefs.int(ctx, "land_adj_y", 0) else Prefs.int(ctx, "adj_y", Defaults.ADJ_Y)))
 
@@ -1588,7 +1584,8 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         render()
         h.postDelayed(collapse, 7000)
         h.postDelayed({
-            if (live[Integration.MESSAGES] !== item || !inCard) return@postDelayed
+            // Beaucoup d'applis republient la notification juste après (photo, accusé) : on compare le texte, pas l'objet
+            if (live[Integration.MESSAGES]?.card?.body != body || !inCard) return@postDelayed
             cBody.play(fx.letters)
             fx.screen?.let {
                 val type = if (a11y != null) WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY else WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY

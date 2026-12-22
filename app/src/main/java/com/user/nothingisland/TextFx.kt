@@ -52,8 +52,8 @@ object MessageFxDetector {
 
     // Déclenchements automatiques, comme sur iPhone
     private val screenWords = listOf(
-        ScreenFx.BALLOONS to r("(joyeux|bon) anniv(ersaire)?|happy birthday"),
-        ScreenFx.CONFETTI to r("f[eé]licitations?|bravo|congrat(s|ulations)"),
+        ScreenFx.BALLOONS to r("(joyeux|bon) +anniv(ersaire)?|happy birthday|joyeux anni"),
+        ScreenFx.CONFETTI to r("f[eé]licitations?|f[eé]licit[eé]e?s?|bravo|congrat(s|ulations)"),
         ScreenFx.FIREWORKS to r("bonne ann[eé]e|happy new year"),
         ScreenFx.CELEBRATION to r("joyeux no[eë]l|joyeuses f[eê]tes|merry christmas"),
         ScreenFx.LASERS to r("pew pew"),
@@ -67,14 +67,35 @@ object MessageFxDetector {
         LetterFx.JITTER to r("brr+|j['’]ai froid"),
     )
 
+    // Mention ajoutée par l'iPhone quand l'effet ne passe pas : « (envoyé avec des ballons) », « (sent with Echo) »
+    private val sentWith = Regex("\\((?:envoy[eé] avec|sent with)([^)]*)\\)", RegexOption.IGNORE_CASE)
+    private val screenNames = listOf(
+        ScreenFx.BALLOONS to r("ballons?|balloons?"), ScreenFx.CONFETTI to r("confettis?"),
+        ScreenFx.FIREWORKS to r("feux? d['’]artifice|fireworks?"), ScreenFx.LASERS to r("lasers?"),
+        ScreenFx.SPOTLIGHT to r("projecteur|spotlight"), ScreenFx.ECHO to r("[eé]cho"),
+        ScreenFx.LOVE to r("amour|c(?:œ|oe)ur|love|heart"), ScreenFx.CELEBRATION to r("c[eé]l[eé]bration|celebration"),
+    )
+    private val letterNames = listOf(
+        LetterFx.INK to r("encre invisible|invisible ink"), LetterFx.BIG to r("impact|fort|slam|loud"),
+        LetterFx.SMALL to r("douceur|doux|gentle"),
+    )
+    private val screenEmojis = listOf(
+        ScreenFx.BALLOONS to listOf("🎈", "🎂"), ScreenFx.CONFETTI to listOf("🎉", "🎊"),
+        ScreenFx.FIREWORKS to listOf("🎆", "🎇"), ScreenFx.CELEBRATION to listOf("🎄"),
+    )
+
     /** null = message ordinaire, sans effet. */
     fun detect(text: String): MessageFx? {
+        val named = sentWith.find(text)?.groupValues?.get(1)
         val sTag = screenTags.firstOrNull { it.second.containsMatchIn(text) }?.first
+            ?: named?.let { n -> screenNames.firstOrNull { it.second.containsMatchIn(n) }?.first }
         val lTag = letterTags.firstOrNull { it.second.containsMatchIn(text) }?.first
+            ?: named?.let { n -> letterNames.firstOrNull { it.second.containsMatchIn(n) }?.first }
         // Une demande explicite remplace les déclenchements automatiques
         val fx = if (sTag != null || lTag != null) MessageFx(lTag, sTag) else MessageFx(
             letterWords.firstOrNull { it.second.containsMatchIn(text) }?.first,
-            screenWords.firstOrNull { it.second.containsMatchIn(text) }?.first,
+            screenWords.firstOrNull { it.second.containsMatchIn(text) }?.first
+                ?: screenEmojis.firstOrNull { e -> e.second.any { it in text } }?.first,
         )
         return fx.takeIf { it.letters != null || it.screen != null }
     }
