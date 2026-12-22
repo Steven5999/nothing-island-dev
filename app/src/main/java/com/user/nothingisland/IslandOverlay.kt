@@ -2252,10 +2252,6 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         if (text == bigTarget) return
         bigTarget = text
         cBig.textSize = when { text.length <= 6 -> 34f; text.length <= 9 -> 28f; text.length <= 12 -> 22f; text.length <= 18 -> 17f; else -> 14f }
-        val longText = text.length > 14
-        cBig.setHorizontallyScrolling(!longText)
-        cBig.maxLines = if (longText) 2 else 1
-        cBig.ellipsize = if (longText) TextUtils.TruncateAt.END else TextUtils.TruncateAt.MARQUEE
         countAnim?.cancel(); countAnim = null
         Scramble.reset(cBig)
         val m = Regex("^(\\d{1,3})(\\s?%.*)$").find(text)
@@ -2560,9 +2556,13 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
 class MarqueeTv(c: android.content.Context) : TextView(c) {
     init {
         ellipsize = TextUtils.TruncateAt.MARQUEE
-        marqueeRepeatLimit = 2
+        marqueeRepeatLimit = -1 // défile en boucle tant que le texte est affiché
         setHorizontallyScrolling(true)
         isSelected = true
     }
     override fun isFocused(): Boolean = true
+    // La fenêtre de l'île ne garde pas le focus : sa perte ne doit pas arrêter le défilement
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        if (hasWindowFocus) super.onWindowFocusChanged(true)
+    }
 }
