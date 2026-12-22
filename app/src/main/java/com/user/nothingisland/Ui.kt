@@ -269,6 +269,14 @@ fun whenIslandReady(ctx: Context, go: () -> Unit) {
 fun testEvent(ctx: Context, e: IslandEvent) =
     whenIslandReady(ctx) { IslandBus.emit(Signal.Event(e, null, force = true)) }
 
+/** Faux message reçu, pour voir un effet sans attendre qu'on t'écrive. */
+fun testMessageFx(ctx: Context, tag: String) = whenIslandReady(ctx) {
+    IslandBus.emit(Signal.Live(LiveItem(
+        Integration.MESSAGES, "Léa $tag", "EXEMPLE", ttlMs = 8000, urgent = true,
+        card = CardData("Léa", "MESSAGE", "MESSAGES", GlyphView.DOT, compact = "Léa", body = "Trop hâte de ce soir ! $tag"),
+    ), force = true))
+}
+
 fun testIntegration(ctx: Context, i: Integration) = whenIslandReady(ctx) {
     if (i == Integration.MEDIA) {
         val bmp = android.graphics.Bitmap.createBitmap(96, 96, android.graphics.Bitmap.Config.ARGB_8888)
