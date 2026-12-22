@@ -112,7 +112,7 @@ class GlyphView(ctx: Context, var kind: Int) : View(ctx) {
 
         /** Couleur d'une batterie selon son niveau : rouge quand elle est faible, vert quand elle est bien remplie. */
         fun batteryColor(level: Float): Int =
-            if (level < 0.2f) 0xFFD71921.toInt() else if (level < 0.6f) 0xFFFF9F0A.toInt() else 0xFF30D158.toInt()
+            if (level <= 0.2f) 0xFFD71921.toInt() else if (level < 0.6f) 0xFFFF9F0A.toInt() else 0xFF30D158.toInt()
 
         /** Icône de la capsule pour chaque événement. */
         fun forEvent(e: IslandEvent): Int = when (e) {
@@ -179,6 +179,8 @@ class GlyphView(ctx: Context, var kind: Int) : View(ctx) {
     private val rect = RectF()
     private val bitmapP = Paint(Paint.FILTER_BITMAP_FLAG)
     private val measure = android.graphics.PathMeasure()
+    private val moon = Path()
+    private var moonW = 0f
     private val pos = FloatArray(2)
 
     override fun onDraw(c: Canvas) {
@@ -236,7 +238,7 @@ class GlyphView(ctx: Context, var kind: Int) : View(ctx) {
                 if (level < 0f) c.drawRoundRect(w * .22f, h * .38f, w * .40f, h * .62f, r, r, paint)
                 else {
                     val lv = level.coerceIn(0f, 1f)
-                    paint.color = if (alarm) 0xFFD71921.toInt() else if (tint == Color.WHITE) Color.WHITE else batteryColor(lv)
+                    paint.color = batteryColor(lv)
                     c.drawRoundRect(w * .22f, h * .38f, w * (.22f + .48f * lv).coerceAtLeast(if (alarm) .40f else .28f), h * .62f, r, r, paint)
                     paint.color = tint
                 }
@@ -247,7 +249,8 @@ class GlyphView(ctx: Context, var kind: Int) : View(ctx) {
                 // La jambe gauche reste plantée dans le corps ; à l'ouverture l'anse monte et la droite sort
                 val lift = h * .08f * open
                 path.moveTo(w * .36f, h * .52f); path.lineTo(w * .36f, h * .34f - lift)
-                path.arcTo(RectF(w * .36f, h * .20f - lift, w * .64f, h * .48f - lift), 180f, 180f)
+                rect.set(w * .36f, h * .20f - lift, w * .64f, h * .48f - lift)
+                path.arcTo(rect, 180f, 180f)
                 path.lineTo(w * .64f, h * (.52f - .20f * open))
                 c.drawPath(path, strokeP)
             }
@@ -311,9 +314,13 @@ class GlyphView(ctx: Context, var kind: Int) : View(ctx) {
                 c.drawPath(path, strokeP)
             }
             MOON -> {
-                val a = Path().apply { addCircle(w * .5f, h * .5f, w * .34f, Path.Direction.CW) }
-                val b = Path().apply { addCircle(w * .66f, h * .38f, w * .28f, Path.Direction.CW) }
-                a.op(b, Path.Op.DIFFERENCE); c.drawPath(a, paint)
+                if (moonW != w) {
+                    moonW = w
+                    moon.reset(); moon.addCircle(w * .5f, h * .5f, w * .34f, Path.Direction.CW)
+                    val bite = Path().apply { addCircle(w * .66f, h * .38f, w * .28f, Path.Direction.CW) }
+                    moon.op(bite, Path.Op.DIFFERENCE)
+                }
+                c.drawPath(moon, paint)
             }
             SUN -> {
                 // Luminosité auto : activée, le soleil grandit et ses rayons sortent en tournant ; désactivée, ils se rétractent
@@ -342,7 +349,8 @@ class GlyphView(ctx: Context, var kind: Int) : View(ctx) {
             }
             BELL -> {
                 path.moveTo(w * .20f, h * .72f); path.lineTo(w * .30f, h * .62f); path.lineTo(w * .30f, h * .44f)
-                path.arcTo(RectF(w * .30f, h * .16f, w * .70f, h * .56f), 180f, 180f)
+                rect.set(w * .30f, h * .16f, w * .70f, h * .56f)
+                path.arcTo(rect, 180f, 180f)
                 path.lineTo(w * .70f, h * .62f); path.lineTo(w * .80f, h * .72f); path.close()
                 c.drawPath(path, paint)
                 c.drawCircle(w * .5f, h * .83f, w * .06f, paint)
@@ -778,8 +786,8 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         squircle = Prefs.int(ctx, "idle_shape", 0) == 1
         edgePx = dp(Prefs.int(ctx, "edge_margin", Defaults.EDGE_MARGIN))
         maxWPct = Prefs.int(ctx, "max_w_pct", Defaults.MAX_W_PCT)
-        cardWPx = dp(Prefs.int(ctx, "max_card_w", Defaults.MAX_CARD_W))
-        cardHPx = dp(Prefs.int(ctx, "max_card_h", Defaults.MAX_CARD_H))
+        cardWPx = dp(sized("max_card_w", Defaults.MAX_CARD_W))
+        cardHPx = dp(sized("max_card_h", Defaults.MAX_CARD_H))
         fxLevel = Prefs.int(ctx, "fx_level", 1)
         pressFx = Prefs.bool(ctx, "press_fx", true)
     }
@@ -1794,6 +1802,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         (dot.background as GradientDrawable).setColor(tone(ev?.type))
         val cap = textCap()
         titleTv.maxWidth = cap; subTv.maxWidth = cap
+        subTv.textSize = maxOf(8f, 12f * scale)
         subTv.setTextColor((Prefs.int(ctx, "c_text", Color.WHITE) and 0x00FFFFFF) or (0xB0 shl 24))
         titleTv.visibility = View.VISIBLE
         titleTv.textSize = maxOf(8f, 12f * scale)
@@ -1829,7 +1838,8 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
                 else -> {}
             }
             subTv.setTextColor(tone(ev.type))
-            setSub(d ?: ev.type.detail)
+            eventWord = d ?: ev.type.detail
+            setSub(eventWord)
         } else if (item != null && isMedia) {
             val art = item.art
             if (art != null) {
@@ -1891,7 +1901,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
                 if (charging) {
                     cIcon.kind = GlyphView.BOLT; cIcon.image = null
                 }
-                liquid.byLevel = charging
+                liquid.byLevel = cd.fill >= 0f
                 cPower.visibility = if (cd.action != null) View.VISIBLE else View.GONE
                 (cPower.background as GradientDrawable).setColor(accent)
                 cSlider.visibility = if (cd.level >= 0f) View.VISIBLE else View.GONE
@@ -2374,7 +2384,7 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         }
         minContentW = if (idleMode || inCard) 0 else {
             val lf = leftBox.measuredWidth - maxOf(0, if (titleTv.visibility == View.VISIBLE) titleTv.measuredWidth - dp(12) else 0)
-            val rf = rightBox.measuredWidth - maxOf(0, if (current == null && subTv.visibility == View.VISIBLE) subTv.measuredWidth - dp(12) else 0)
+            val rf = rightBox.measuredWidth - maxOf(0, if (subTv.visibility == View.VISIBLE) subTv.measuredWidth - dp(12) else 0)
             2 * maxOf(lf, rf, dp(24)) + gapW
         }
         val maxW = if (inCard) maxCardW() else maxIslandW()
@@ -2400,6 +2410,8 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         if (mode == Mode.IN && !idleMode) appearFx()
     }
 
+    private var eventWord: String? = null
+
     private fun textCap() =
         if (current != null) dp(160) else (dp(92) * scale.coerceAtLeast(0.85f)).toInt()
 
@@ -2416,6 +2428,13 @@ class IslandOverlay(private val ctx: Context, private val a11y: android.accessib
         }
         if (subTv.visibility == View.VISIBLE) {
             val over = rightBox.measuredWidth - subTv.measuredWidth
+            // Événement : « DÉVERROUILLÉ » rétrécit (7 sp au minimum) avant de devoir défiler
+            val word = if (current != null) eventWord else null
+            if (word != null) {
+                var size = maxOf(8f, 12f * scale)
+                subTv.textSize = size
+                while (size > 7f && subTv.paint.measureText(word) > avail - over) { size -= 0.5f; subTv.textSize = size }
+            }
             subTv.maxWidth = minOf(cap, avail - over).coerceAtLeast(dp(12))
         }
     }

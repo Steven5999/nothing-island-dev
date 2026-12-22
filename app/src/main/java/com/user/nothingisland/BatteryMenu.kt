@@ -41,7 +41,7 @@ class BatteryMenu(private val ctx: Context, private val wm: WindowManager) {
             val h = height.toFloat()
             p.color = 0xFF262626.toInt()
             c.drawRoundRect(0f, 0f, width.toFloat(), h, h / 2f, h / 2f, p)
-            p.color = red
+            p.color = GlyphView.batteryColor(level)
             c.drawRoundRect(0f, 0f, maxOf(width * level, h), h, h / 2f, h / 2f, p)
         }
     }
